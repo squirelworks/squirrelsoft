@@ -4,7 +4,7 @@
 
 | Canonical | Where |
 |-----------|--------|
-| **OS/2 3.0.0 walkthrough** (fine-grain tags, dual-agent resume, tip-cut rules) | squirrel-os2 [`documentation/releases/TO_3.0.0.md`](https://github.com/squirelworks/squirrel-os2/blob/cursor/release-coord-b55f/documentation/releases/TO_3.0.0.md) via [os2#205](https://github.com/squirelworks/squirrel-os2/pull/205) (`cursor/release-coord-b55f`); on `main` when that PR merges |
+| **OS/2 3.0.0 walkthrough** (fine-grain tags, dual-agent resume, tip-cut rules) | squirrel-os2 [`documentation/releases/TO_3.0.0.md`](https://github.com/squirelworks/squirrel-os2/blob/main/documentation/releases/TO_3.0.0.md) merged in [os2#205](https://github.com/squirelworks/squirrel-os2/pull/205) |
 | Suite milestones (M1–M5) | [CONTINUANCE.md](CONTINUANCE.md) |
 | Lane claims | [AGENT_LANES.md](AGENT_LANES.md), [os2#201](https://github.com/squirelworks/squirrel-os2/issues/201), Soft [#161](https://github.com/squirelworks/squirrelsoft/issues/161) |
 | Soft go/no-go | Soft [#161](https://github.com/squirelworks/squirrelsoft/issues/161) |
