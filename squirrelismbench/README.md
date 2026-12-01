@@ -25,9 +25,24 @@ make -C squirrelismbench test
 | `plotter-test` | Workspace + path; midpoints via NR Ch. 3.1 lerp |
 | `psu-test` | PSU load steps + telemetry (S8.3; NR Ch. 4.1 Simpson) |
 | `ups-test` | UPS load + capacity/SOC (S8.3; NR Ch. 4.1 Simpson) |
-| `hid-test` | Soft S8.2 SQHID1 mock USB HID (`mock` / `.sqhid`; live deferred) |
+| `hid-test` | Soft S8.2 SQHID1 mock USB HID (`mock` / `.sqhid`) |
+| `keyboard-hid` / `mouse-hid` | One live USB boot-report check on Linux with libusb |
 | `storage-test` | Soft S8.4b Soft SD/eMMC Soft erase/program (NR Ch. 7.1 LCG) |
 | `demo` | All against fixtures |
+
+## Live USB HID on Linux
+
+Build with the `libusb-1.0` development package and `pkg-config`. Connect a
+dedicated test device and use its USB vendor and product IDs:
+
+```sh
+./build/squirrelismbench keyboard-hid --transport live --device 1234:5678
+```
+
+Use `mouse-hid` for a mouse. The process needs permission to open the USB
+device and briefly takes the selected boot interface away from the kernel.
+It waits up to five seconds for one report and prints only the report length.
+Windows and macOS live backends are tracked in #207. CI remains hardware-free.
 
 ## Numerical Recipes
 

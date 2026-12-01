@@ -2,9 +2,8 @@
  * Soft S8.2 — Soft mock USB HID path for ISM 60% keyboard / mouse.
  *
  * Soft-owned SQHID1 line framing around boot-protocol reports (8-byte
- * keyboard, 4-byte mouse). CI uses mock:/fixture endpoints; live hidraw
- * stays refused until Eric freezes a Soft/host path. Soft does not design
- * hardware.
+ * keyboard, 4-byte mouse). CI uses mock:/fixture endpoints. The live
+ * boot-report check is separate from SQHID1 transcript validation.
  */
 #ifndef IB_HID_H
 #define IB_HID_H
@@ -72,6 +71,8 @@ int ib_hid_session_from_mock(IbHidSession *sess, const IbKeyboardIface *kbd,
  *   /dev/hidraw* etc. → refuse (live USB deferred)
  */
 int ib_hid_connect(const char *endpoint, IbHidSession *sess, char *err, int err_cap);
+
+int ib_hid_live_test(const char *selector, IbHidReportKind kind, char *err, int err_cap);
 
 /* Verify session reports round-trip encode/parse and Soft mock expectations. */
 int ib_hid_selftest(const IbHidSession *sess, IbHidTestResult *res);
