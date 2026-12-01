@@ -148,7 +148,9 @@ test-desktop: $(BUILD)/test_desktop $(BUILD)/test_gui $(BUILD)/test_webcam $(BUI
 	$(BUILD)/test_webcam $(BUILD)
 	$(BUILD)/test_capture $(BUILD)
 	@if [ "$(HAS_SDL)" = 1 ]; then \
-		SDL_VIDEODRIVER=dummy $(BUILD)/squirrelqr --gui-frames 10 $(BUILD)/fmt_P5.img && echo "squirrelqr window ok"; \
+		SDL_VIDEODRIVER=dummy $(BUILD)/squirrelqr --gui-frames 10 $(BUILD)/fmt_P5.img && \
+		QR_CAPTURE_FRAME=$(BUILD)/fmt_P5.img SDL_VIDEODRIVER=dummy \
+		$(BUILD)/squirrelqr --scan-region --gui-frames 10 && echo "squirrelqr window ok"; \
 	else echo "squirrelqr: no SDL2, window not tested"; fi
 	sh desktop/tests/cli_smoke.sh $(BUILD)
 	sh desktop/tests/webcam_smoke.sh $(BUILD)

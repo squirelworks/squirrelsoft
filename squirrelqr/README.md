@@ -56,6 +56,7 @@ build/squirrelqr devices             # list V4L2 capture devices
 build/squirrelqr --webcam --device @shot.png   # synthetic frame (CI; no camera)
 QR_WEBCAM_FRAME=shot.png build/squirrelqr --webcam
 QR_CAPTURE_FRAME=shot.png build/squirrelqr --select   # synthetic screen (CI; no display)
+build/squirrelqr --scan-region       # select first, then view and copy the result
 build/squirrelqr --gui [shot.png]    # small window: Select area, Whole screen, open a file, Copy text, Make QR
 build/squirrelqr --details shot.png  # also say what it is (Wi-Fi, contact, link, ...) and list its fields
 build/squirrelqr --encode "https://squirrel.works/"                 # draw a code in the terminal
@@ -70,6 +71,13 @@ module for module against an independent encoder). Reading understands the
 common payload conventions through `sqqr_content` in the same library: Wi-Fi
 (`WIFI:`), contacts (vCard, MECARD), e-mail (`mailto:`, `MATMSG:`), phone,
 SMS, `geo:` locations and web links. `--json` adds `"type"` and `"fields"`.
+
+To bind a global keyboard shortcut, use your desktop's shortcut settings to
+launch the full path to the SquirrelQR binary with `--scan-region`. On
+Windows you can create a shortcut to `squirrelqr.exe --scan-region` and set
+its shortcut key in Properties. On Linux use a custom keyboard shortcut
+for the installed executable or AppImage. Drag around the code to open the
+result window with its Copy button, or press Esc to dismiss the picker.
 
 The `--gui` window (`libs/sqgui` on SDL2) shows the last image with the
 code outlined in green, the decoded text, and the version and charset in
