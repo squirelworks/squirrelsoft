@@ -10,7 +10,7 @@ If this file and #201 disagree, prefer #201 for claim lines and `main` for code.
 
 **Path to 3.0.0:** Soft **[PATH_TO_3.0.0.md](PATH_TO_3.0.0.md)** is a **suite
 index** only. Canonical OS ladder / resume walkthrough:
-squirrel-os2 [`documentation/releases/TO_3.0.0.md`](https://github.com/squirelworks/squirrel-os2/blob/cursor/release-coord-b55f/documentation/releases/TO_3.0.0.md)
+squirrel-os2 [`documentation/releases/TO_3.0.0.md`](https://github.com/squirelworks/squirrel-os2/blob/main/documentation/releases/TO_3.0.0.md)
 ([os2#205](https://github.com/squirelworks/squirrel-os2/pull/205)). CONTINUANCE
 M3 = destination **3.0.0**. Ask `-b55f` to confirm OS claim rows on #201 /
 `TO_3.0.0.md` when credits reset.
@@ -30,7 +30,7 @@ editing the docs boxes for its own cards per PR.
 
 Land these **before** calling the current-main OS/2 cut ready. Full OS
 checklist and tag order: os2
-[`TO_3.0.0.md`](https://github.com/squirelworks/squirrel-os2/blob/cursor/release-coord-b55f/documentation/releases/TO_3.0.0.md)
+[`TO_3.0.0.md`](https://github.com/squirelworks/squirrel-os2/blob/main/documentation/releases/TO_3.0.0.md)
 (Soft index: [PATH_TO_3.0.0.md](PATH_TO_3.0.0.md)).
 
 | Repo | PR | Lane | Status |
