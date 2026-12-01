@@ -10,7 +10,7 @@ SQNLIB = $(SQN)/build/libsquirrelnum.a
 OBJ = $(BUILD)/ib_iface.o $(BUILD)/ib_keyboard.o $(BUILD)/ib_mouse.o \
 	$(BUILD)/ib_memory.o $(BUILD)/ib_mem_live.o $(BUILD)/ib_printer.o \
 	$(BUILD)/ib_plotter.o $(BUILD)/ib_power.o $(BUILD)/ib_hid.o \
-      $(BUILD)/ib_storage.o $(BUILD)/ib_hid_live.o
+	$(BUILD)/ib_storage.o $(BUILD)/ib_hid_live.o
 ifeq ($(shell uname -s),Linux)
 ifneq ($(shell pkg-config --exists libusb-1.0 && echo yes),)
 CFLAGS += -DIB_HAVE_LIBUSB $(shell pkg-config --cflags libusb-1.0)
