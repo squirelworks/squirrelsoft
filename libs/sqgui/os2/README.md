@@ -1,0 +1,27 @@
+# Native Squirrel OS/2 demo
+
+Build the freestanding ELF32 demo with Zig:
+
+```sh
+sh libs/sqgui/os2/build.sh
+```
+
+The build links the existing `sqgui` drawing core and discards its unused
+host file output. The demo converts the 32-bit canvas to the window
+manager's indexed palette, then submits it through the native window ABI.
+It draws again when it receives a paint event. Click the toggle or press
+Space to change its state. Esc or the close box dismisses the window.
+
+To test in QEMU, build the protected-mode `os.img` with Squirrel OS/2's
+`tools/build.sh`, then create a scratch SQFS disk:
+
+```sh
+python3 "$OS2/tools/sqfs.py" demo.img format 1024
+python3 "$OS2/tools/sqfs.py" demo.img put libs/sqgui/build/sqguidemo sqguidemo
+python3 "$OS2/tools/qemu_screen.py" --disk demo.img "$OS2/build/os.img" \
+  'run sqguidemo' '<ret>' '<pause>' '<pause>' '<pause>' '<pause>' '<pause>' \
+  '<space>' '<pause>' '<alt-f4>' '<wait-text:sqgui: PASS>'
+```
+
+The demo prints PASS after receiving a paint event and handling a toggle.
+It checks the result by reading a visible pixel after presenting the frame.
