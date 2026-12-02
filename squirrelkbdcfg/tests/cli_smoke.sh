@@ -26,8 +26,14 @@ fi
 if [ "$(uname -s)" = Linux ]; then
     # Reject the buffered write during fclose while an older export exists.
     cp "$BUILD/swapped.sqkb" "$BUILD/preserved.sqkb"
-    if (trap '' XFSZ; ulimit -f 0; "$BUILD/squirrelkbdcfg" layout-swap A S "$BUILD/preserved.sqkb"); then
-        echo "failed write reported success" >&2
+    status=0
+    (
+        trap '' XFSZ || exit 97
+        ulimit -f 0 || exit 98
+        "$BUILD/squirrelkbdcfg" layout-swap A S "$BUILD/preserved.sqkb"
+    ) || status=$?
+    if [ "$status" -ne 1 ]; then
+        echo "failed write exited $status instead of 1" >&2
         exit 1
     fi
     cmp "$BUILD/swapped.sqkb" "$BUILD/preserved.sqkb"
