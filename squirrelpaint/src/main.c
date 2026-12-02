@@ -1,10 +1,24 @@
 /* SquirrelPaint: a paint program on libs/sqgui. Original code. */
+#if !defined(_WIN32) && !defined(_POSIX_C_SOURCE)
+#define _POSIX_C_SOURCE 200809L
+#endif
 #include "paintgui.h"
 #include "paintio.h"
 
+#include <errno.h>
+#include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
+
+#ifdef _WIN32
+#include <io.h>
+#include <process.h>
+#include <windows.h>
+#else
+#include <unistd.h>
+#endif
 
 static void usage(FILE *f) {
     fputs("usage: squirrelpaint [options] [FILE]\n"
@@ -53,6 +67,68 @@ static int open_file(PaintGui *g, const char *path, char *msg, size_t cap) {
     return 0;
 }
 
+/* A sibling temporary file makes the final replacement a same-directory move. */
+static int save_image(const char *path, size_t n, char *msg, size_t cap) {
+    const char *slash = strrchr(path, '/');
+#ifdef _WIN32
+    const char *backslash = strrchr(path, '\\');
+    if (backslash && (!slash || backslash > slash)) slash = backslash;
+    long pid = _getpid();
+#else
+    long pid = (long)getpid();
+    struct stat old_image;
+    mode_t mode = stat(path, &old_image) == 0 ? old_image.st_mode & 0666 : 0666;
+#endif
+    size_t prefix = slash ? (size_t)(slash - path + 1) : 0;
+#ifdef _WIN32
+    if (!prefix && path[0] && path[1] == ':') prefix = 2;
+#endif
+    char *temporary = malloc(prefix + 64);
+    if (!temporary) {
+        snprintf(msg, cap, "cannot create a temporary image");
+        return -1;
+    }
+    memcpy(temporary, path, prefix);
+    int fd = -1;
+    for (int attempt = 0; attempt < 100; attempt++) {
+        snprintf(temporary + prefix, 64, ".sqpaint-%ld-%d.tmp", pid, attempt);
+#ifdef _WIN32
+        fd = _open(temporary, _O_WRONLY | _O_CREAT | _O_EXCL | _O_BINARY,
+                   _S_IREAD | _S_IWRITE);
+#else
+        fd = open(temporary, O_WRONLY | O_CREAT | O_EXCL, mode);
+#endif
+        if (fd >= 0 || errno != EEXIST) break;
+    }
+    if (fd < 0) {
+        snprintf(msg, cap, "cannot create a temporary image");
+        free(temporary);
+        return -1;
+    }
+#ifdef _WIN32
+    FILE *f = _fdopen(fd, "wb");
+    if (!f) _close(fd);
+#else
+    FILE *f = fdopen(fd, "wb");
+    if (!f) close(fd);
+#endif
+    int ok = f && fwrite(file_buf, 1, n, f) == n;
+    if (f && fclose(f) != 0) ok = 0;
+    if (!ok) {
+        snprintf(msg, cap, "could not write all of it");
+    } else {
+#ifdef _WIN32
+        ok = MoveFileExA(temporary, path, MOVEFILE_REPLACE_EXISTING) != 0;
+#else
+        ok = rename(temporary, path) == 0;
+#endif
+        if (!ok) snprintf(msg, cap, "cannot replace the destination image");
+    }
+    if (!ok) remove(temporary);
+    free(temporary);
+    return ok ? 0 : -1;
+}
+
 static int save_file(PaintGui *g, const char *path, char *msg, size_t cap) {
     PaintDoc *d = g->doc;
     paint_finish(d); /* a polygon, curve or text under way goes in, */
@@ -62,16 +138,7 @@ static int save_file(PaintGui *g, const char *path, char *msg, size_t cap) {
         snprintf(msg, cap, "too big to write");
         return -1;
     }
-    FILE *f = fopen(path, "wb");
-    if (!f) {
-        snprintf(msg, cap, "cannot write it");
-        return -1;
-    }
-    int ok = fwrite(file_buf, 1, n, f) == n;
-    if (fclose(f) || !ok) {
-        snprintf(msg, cap, "could not write all of it");
-        return -1;
-    }
+    if (save_image(path, n, msg, cap)) return -1;
     if (path != g->path) snprintf(g->path, sizeof g->path, "%s", path);
     return 0;
 }

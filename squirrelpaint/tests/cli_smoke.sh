@@ -117,4 +117,24 @@ err=$($P "$B/cut.png" --snapshot "$B/snap2.ppm" 2>&1); [ $? -eq 1 ] || fail "a c
 echo "$err" | grep -q "a PNG cut short" || fail "cut PNG message: $err"
 $P "$B/no-such.bmp" --snapshot "$B/snap2.ppm" >/dev/null 2>&1; [ $? -eq 1 ] || fail "a missing file should exit 1"
 $P --new 10x10 --save "$B/no-such-dir/x.bmp" >/dev/null 2>&1; [ $? -eq 1 ] || fail "an unwritable file should exit 1"
+
+save_dir="$B/replace-image"
+mkdir -p "$save_dir/blocked.bmp" || fail "save test setup"
+cp "$B/a.bmp" "$save_dir/image.bmp" || fail "save test setup"
+"$P" "$B/t.bmp" --save "$save_dir/image.bmp" || fail "replace an existing image"
+cmp -s "$B/t.bmp" "$save_dir/image.bmp" || fail "replacement has wrong image bytes"
+"$P" --new 10x10 --save "$save_dir/blocked.bmp" >/dev/null 2>&1
+[ $? -eq 1 ] && [ -d "$save_dir/blocked.bmp" ] || fail "save should preserve a directory destination"
+if [ "$(uname -s)" = Linux ]; then
+    (
+        trap '' XFSZ || exit 97
+        ulimit -f 0 || exit 98
+        "$P" --new 10x10 --save "$save_dir/image.bmp"
+    ) >/dev/null 2>&1
+    [ $? -eq 1 ] || fail "a short write should exit 1"
+    cmp -s "$B/t.bmp" "$save_dir/image.bmp" || fail "a short write damaged the existing image"
+fi
+for leftover in "$save_dir"/.sqpaint-*.tmp; do
+    [ ! -e "$leftover" ] || fail "failed save left a temporary image"
+done
 echo "squirrelpaint cli ok"
