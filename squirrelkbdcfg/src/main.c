@@ -50,17 +50,71 @@ static int cmd_roundtrip(const char *iface_path, const char *cfg_path)
     return 0;
 }
 
+static int cmd_swap(const char *input, const char *first, const char *second, const char *output)
+{
+    KbIface iface;
+    KbCfg cfg;
+    char err[KB_MSG_LEN];
+    if (kb_iface_load(input, &iface, err, sizeof(err)) != 0) {
+        fprintf(stderr, "load: %s\n", err);
+        return 1;
+    }
+
+    int a = -1, b = -1;
+    for (int i = 0; i < iface.nkeys; i++) {
+        int *match = NULL;
+        if (strcmp(iface.keys[i].name, first) == 0)
+            match = &a;
+        else if (strcmp(iface.keys[i].name, second) == 0)
+            match = &b;
+        if (match && *match >= 0) {
+            fprintf(stderr, "ambiguous key name: %s\n", iface.keys[i].name);
+            return 1;
+        }
+        if (match)
+            *match = i;
+    }
+    if (a < 0 || b < 0) {
+        fprintf(stderr, "choose two distinct keys present in the layout\n");
+        return 1;
+    }
+
+    KbKey original = iface.keys[a];
+    iface.keys[a].row = iface.keys[b].row;
+    iface.keys[a].col = iface.keys[b].col;
+    iface.keys[b].row = original.row;
+    iface.keys[b].col = original.col;
+    if (kb_cfg_from_iface(&iface, &cfg) != 0 || kb_cfg_write(output, &cfg) != 0) {
+        fprintf(stderr, "cannot write config: %s\n", output);
+        return 1;
+    }
+    printf("wrote %s\n", output);
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
     const char *iface = default_iface();
     if (argc < 2) {
-        fprintf(stderr, "usage: %s show|cfg-write|cfg-read|demo ...\n", argv[0]);
+        fprintf(stderr, "usage: %s show|layout-swap|cfg-write|cfg-read|demo ...\n", argv[0]);
         return 2;
     }
     if (strcmp(argv[1], "show") == 0) {
         if (argc >= 4 && strcmp(argv[2], "--iface") == 0)
             iface = argv[3];
         return cmd_show(iface);
+    }
+    if (strcmp(argv[1], "layout-swap") == 0) {
+        int first = 2;
+        if (argc == 7 && strcmp(argv[2], "--iface") == 0) {
+            iface = argv[3];
+            first = 4;
+        }
+        if (argc != first + 3) {
+            fprintf(stderr, "usage: layout-swap [--iface FILE] KEY1 KEY2 CONFIG\n");
+            return 2;
+        }
+        return cmd_swap(iface, argv[first], argv[first + 1], argv[first + 2]);
     }
     if (strcmp(argv[1], "cfg-write") == 0) {
         KbIface k;
