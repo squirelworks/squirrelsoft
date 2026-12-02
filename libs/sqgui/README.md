@@ -21,3 +21,5 @@ build/sqgui_demo --scale 2
 Users: SquirrelSound's Live window (`squirrelsound live`) and SquirrelQR's
 `--gui` window. Link `build/libsqgui.a`, and `build/sqgui_sdl.o` with SDL2
 for a window; everything else can draw into a buffer and test headless.
+For native builds without stdio, compile `src/sqgui_draw.c` and its callers
+with `-DSQGUI_FREESTANDING`. This leaves out the host-only PPM export.
