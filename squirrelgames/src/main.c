@@ -64,18 +64,39 @@ static int run_script(const char *path) {
         fprintf(stderr, "squirrelgames: cannot read %s\n", path);
         return -1;
     }
-    char line[512], where[300];
+    enum { MAX_SCRIPT_LINE = 511 };
+    char line[MAX_SCRIPT_LINE + 3], where[300]; /* room for CRLF and the terminator */
     int no = 0, rc = 0;
     while (fgets(line, sizeof line, f)) {
         no++;
-        line[strcspn(line, "\r\n")] = 0;
+        size_t length = strlen(line);
+        int ended = length && line[length - 1] == '\n';
+        if (ended)
+            length--;
+        if (length && line[length - 1] == '\r')
+            length--;
+        line[length] = 0;
         const char *p = line + strspn(line, " \t");
+        if (length > MAX_SCRIPT_LINE || (!ended && !feof(f))) {
+            if (*p == '#') {
+                int ch;
+                while (!ended && (ch = fgetc(f)) != EOF && ch != '\n') {}
+                continue;
+            }
+            fprintf(stderr, "squirrelgames: %.200s:%d: script line too long\n", path, no);
+            rc = -1;
+            break;
+        }
         if (!*p || *p == '#') continue;
         snprintf(where, sizeof where, "%.200s:%d: ", path, no);
         if (run_command(where, p)) {
             rc = -1;
             break;
         }
+    }
+    if (ferror(f) && rc == 0) {
+        fprintf(stderr, "squirrelgames: cannot finish reading %s\n", path);
+        rc = -1;
     }
     fclose(f);
     return rc;

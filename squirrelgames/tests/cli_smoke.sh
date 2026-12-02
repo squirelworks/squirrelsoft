@@ -33,6 +33,11 @@ printf 'draw\njump\n' > "$B/bad.txt"
 err=$($P --script "$B/bad.txt" 2>&1); [ $? -eq 1 ] || fail "a bad script should exit 1"
 echo "$err" | grep -q "bad.txt:2: jump: unknown" || fail "bad script line: $err"
 $P --script "$B/no-such.txt" >/dev/null 2>&1; [ $? -eq 1 ] || fail "a missing script should exit 1"
+printf '%511sdraw\n' '' > "$B/long-script.txt"
+err=$($P --script "$B/long-script.txt" 2>&1); [ $? -eq 1 ] || fail "oversized line should exit 1"
+echo "$err" | grep -q "long-script.txt:1: script line too long" || fail "oversized line diagnostic"
+printf '#%600sjump\r\ndraw' '' > "$B/long-comment.txt"
+$P --script "$B/long-comment.txt" --show >/dev/null || fail "long comment and final command without newline"
 
 # Mines: the first square is clear, the same field for the same number
 out=$($P --mines small --seed 3 --do "open 4 4" --show) || fail "mines"
