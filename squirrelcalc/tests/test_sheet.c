@@ -335,8 +335,17 @@ static void test_stats_more(void) {
     start = 0;
     width = 0.001;
     CHECK(calc_histogram(h, 10, &start, &width, cnt, 4) == 4); /* capped */
+    start = 0;
+    width = 1e-12;
+    const double narrow[] = {0, 1e-12, 4e-12, 1.0};
+    CHECK(calc_histogram(narrow, 4, &start, &width, cnt, 4) == 4);
+    CHECK(cnt[0] == 1 && cnt[1] == 1 && cnt[2] == 0 && cnt[3] == 1);
     const double nanv[] = {1, NAN};
     CHECK(calc_histogram(nanv, 2, &start, &width, cnt, 4) == -1 && calc_histogram(h, 0, &start, &width, cnt, 4) == -1);
+    start = 0;
+    width = 0;
+    const double unrepresentable[] = {-1e308, 1e308};
+    CHECK(calc_histogram(unrepresentable, 2, &start, &width, cnt, 4) == -1);
     start = 0;
     width = 0;
     const double big[] = {1003, 1017, 1042, 1088, 1091};
