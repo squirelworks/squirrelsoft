@@ -65,28 +65,35 @@ static int run_script(const char *path) {
         return -1;
     }
     enum { MAX_SCRIPT_LINE = 511 };
-    char line[MAX_SCRIPT_LINE + 3], where[300]; /* room for CRLF and the terminator */
+    char line[MAX_SCRIPT_LINE + 2], where[300]; /* room for CR and the terminator */
     int no = 0, rc = 0;
-    while (fgets(line, sizeof line, f)) {
-        no++;
-        size_t length = strlen(line);
-        int ended = length && line[length - 1] == '\n';
-        if (ended)
-            length--;
-        if (length && line[length - 1] == '\r')
-            length--;
-        line[length] = 0;
-        const char *p = line + strspn(line, " \t");
-        if (length > MAX_SCRIPT_LINE || (!ended && !feof(f))) {
-            if (*p == '#') {
-                int ch;
-                while (!ended && (ch = fgetc(f)) != EOF && ch != '\n') {}
-                continue;
+    for (;;) {
+        size_t length = 0;
+        int ch, last = 0, first = 0, nul = 0;
+        while ((ch = fgetc(f)) != EOF && ch != '\n') {
+            if (length < sizeof line) {
+                line[length++] = (char)ch;
             }
-            fprintf(stderr, "squirrelgames: %.200s:%d: script line too long\n", path, no);
+            if (!first && ch != ' ' && ch != '\t' && ch != '\r')
+                first = ch;
+            nul |= ch == 0;
+            last = ch;
+        }
+        if (ch == EOF && (length == 0 || ferror(f)))
+            break;
+        no++;
+        if (first == '#' || (!first && !nul))
+            continue;
+        if (length < sizeof line && last == '\r')
+            length--;
+        if (length > MAX_SCRIPT_LINE || nul) {
+            fprintf(stderr, "squirrelgames: %.200s:%d: %s\n", path, no,
+                    nul ? "NUL byte in script command" : "script line too long");
             rc = -1;
             break;
         }
+        line[length] = 0;
+        const char *p = line + strspn(line, " \t");
         if (!*p || *p == '#') continue;
         snprintf(where, sizeof where, "%.200s:%d: ", path, no);
         if (run_command(where, p)) {

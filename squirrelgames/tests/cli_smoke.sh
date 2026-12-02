@@ -38,6 +38,12 @@ err=$($P --script "$B/long-script.txt" 2>&1); [ $? -eq 1 ] || fail "oversized li
 echo "$err" | grep -q "long-script.txt:1: script line too long" || fail "oversized line diagnostic"
 printf '#%600sjump\r\ndraw' '' > "$B/long-comment.txt"
 $P --script "$B/long-comment.txt" --show >/dev/null || fail "long comment and final command without newline"
+printf '%600s# comment\000\n%600s\ndraw\n' '' '' > "$B/indented-comment.txt"
+out=$($P --script "$B/indented-comment.txt" --show) || fail "indented comment and blank line"
+echo "$out" | grep -q "moves 1" || fail "comment consumed the following command"
+printf 'draw\000jump\n' > "$B/nul-script.txt"
+err=$($P --script "$B/nul-script.txt" 2>&1); [ $? -eq 1 ] || fail "NUL in command should exit 1"
+echo "$err" | grep -q "nul-script.txt:1: NUL byte in script command" || fail "NUL diagnostic"
 
 # Mines: the first square is clear, the same field for the same number
 out=$($P --mines small --seed 3 --do "open 4 4" --show) || fail "mines"
