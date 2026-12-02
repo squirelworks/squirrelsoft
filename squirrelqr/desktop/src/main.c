@@ -33,6 +33,7 @@ static void usage(FILE *f) {
             "       squirrelqr [options] --region X,Y,W,H\n"
             "       squirrelqr [options] --webcam      decode a frame from the camera (V4L2 on Linux)\n"
             "       squirrelqr devices                 list webcam devices\n"
+            "       squirrelqr --scan-region          pick a screen region and show the result in a window\n"
             "       squirrelqr --gui [IMAGE]           a small window: select, screen, open, copy, make\n"
             "       squirrelqr --encode TEXT [--out FILE.png|.svg|.pgm]   make a QR code (- reads stdin)\n"
             "       squirrelqr --wifi SSID [--password P] [--security WPA|WEP|SAE|nopass] [--hidden] [--out ...]\n"
@@ -254,6 +255,7 @@ int main(int argc, char **argv) {
     const char *device = NULL;
     int hidden = 0, level = SQQR_EC_M, scale = 8, border = 4, invert = 0;
     int screen = 0, select = 0, webcam = 0, nfiles = 0, gui = 0, gui_frames = 0;
+    int scan_region = 0;
     QrRect r = {0, 0, 0, 0};
     char **files = argv + 1; /* file names are compacted in place; the write index never passes the read one */
 #ifdef _WIN32
@@ -322,6 +324,8 @@ int main(int argc, char **argv) {
             border = atoi(argv[++i]);
         } else if (!strcmp(a, "--invert")) {
             invert = 1;
+        } else if (!strcmp(a, "--scan-region")) {
+            gui = scan_region = 1;
         } else if (!strcmp(a, "--gui")) {
             gui = 1;
         } else if (!strcmp(a, "--gui-frames") && i + 1 < argc) {
@@ -349,11 +353,11 @@ int main(int argc, char **argv) {
         return do_encode(encode, wifi, password, security, hidden, level, out, scale, border, invert);
     }
     if (gui) {
-        if (screen || select || webcam || nfiles > 1) {
+        if (screen || select || webcam || nfiles > 1 || (scan_region && nfiles)) {
             usage(stderr);
             return 2;
         }
-        return qr_gui_run(nfiles ? files[0] : NULL, gui_frames);
+        return qr_gui_run(nfiles ? files[0] : NULL, scan_region, gui_frames);
     }
     if (o.json && o.raw) {
         fprintf(stderr, "--json and --raw don't mix\n");

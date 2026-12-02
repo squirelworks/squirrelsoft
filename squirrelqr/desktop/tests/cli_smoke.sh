@@ -5,6 +5,7 @@ b="${1:?build dir}"
 q="$b/squirrelqr"
 "$q" --version | grep -q squirrelqr
 "$q" --help | grep -q -- --select
+"$q" --help | grep -q -- --scan-region
 "$q" --help | grep -q -- --webcam
 out=$("$q" "$b/fmt_P5.img")
 [ -n "$out" ]
@@ -20,6 +21,8 @@ set +e
 "$q" 2>/dev/null; [ $? -eq 2 ] || { echo "no args: wrong exit"; exit 1; }
 "$q" --json --raw "$b/fmt_P5.img" 2>/dev/null; [ $? -eq 2 ] || { echo "json+raw: wrong exit"; exit 1; }
 "$q" --region 1,2,x "$b/fmt_P5.img" 2>/dev/null; [ $? -eq 2 ] || { echo "bad region: wrong exit"; exit 1; }
+"$q" --scan-region "$b/fmt_P5.img" 2>/dev/null; [ $? -eq 2 ] || { echo "scan-region with file: wrong exit"; exit 1; }
+"$q" --scan-region --screen 2>/dev/null; [ $? -eq 2 ] || { echo "scan-region with screen: wrong exit"; exit 1; }
 # Making codes: PNG, SVG, PGM and the terminal, each read back
 "$q" --encode "https://squirrel.works/" --out "$b/made.png" 2>/dev/null
 [ "$("$q" "$b/made.png")" = "https://squirrel.works/" ] || { echo "made.png: wrong text"; exit 1; }

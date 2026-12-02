@@ -2,8 +2,9 @@
 #ifndef QRGUI_RUN_H
 #define QRGUI_RUN_H
 
-/* Open the window, optionally with first_file loaded; stop after
- * max_frames frames when > 0 (CI). Returns 0, or 2 if no window. */
-int qr_gui_run(const char *first_file, int max_frames);
+/* Open the result window, optionally loading first_file or selecting a
+ * screen region first. Stop after max_frames frames when > 0 (CI).
+ * Returns 0 on normal exit or cancellation, or 2 if no window opens. */
+int qr_gui_run(const char *first_file, int scan_region, int max_frames);
 
 #endif
