@@ -33,4 +33,9 @@ $C plot "$D" "$B/smoke2.svg" A3 PORTRAIT | grep -q "on A3" || fail "plot command
 $C plot "$D" "$B/smoke2.svg" B9 >/dev/null; [ $? -eq 1 ] || fail "bad sheet should exit 1"
 $C run >/dev/null 2>&1; [ $? -eq 2 ] || fail "run without a drawing should exit 2"
 $C run "$D" "$B/missing.scr" >/dev/null 2>&1; [ $? -eq 1 ] || fail "missing script should exit 1"
+unreadable="$B/closed-input-$$.sqdwg"
+out=$("$C" run "$unreadable" <&- 2>&1)
+[ $? -eq 1 ] || fail "a read error should exit 1: $out"
+echo "$out" | grep -q "stdin:1: read error" || fail "read error diagnostic: $out"
+[ ! -e "$unreadable" ] || fail "a read error should not save the drawing"
 echo "squirrelcad run/plot smoke ok"
