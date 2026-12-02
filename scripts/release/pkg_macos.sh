@@ -30,37 +30,33 @@ done
 
 # Bundle non-system dylibs the binary links (Homebrew SDL2, etc.).
 if command -v otool >/dev/null; then
-  # Copy direct deps that live outside /usr/lib and /System.
-  while read -r lib; do
-    [ -z "$lib" ] && continue
-    case "$lib" in
-      /usr/lib/*|/System/*|@*) continue ;;
-    esac
-    [ -f "$lib" ] || continue
-    base="$(basename "$lib")"
-    cp -f "$lib" "$fw/$base"
-    chmod u+w "$fw/$base" 2>/dev/null || true
-    install_name_tool -change "$lib" "@executable_path/../Frameworks/$base" "$macos/$binary" 2>/dev/null || true
-  done < <(otool -L "$macos/$binary" | awk 'NR>1 {print $1}')
-  # Second pass: fix ids and transitive deps inside Frameworks.
-  for dylib in "$fw"/*.dylib; do
-    [ -f "$dylib" ] || continue
-    base="$(basename "$dylib")"
-    install_name_tool -id "@executable_path/../Frameworks/$base" "$dylib" 2>/dev/null || true
+  objects=("$macos/$binary")
+  for object in "$fw"/*.dylib; do
+    if [ -f "$object" ]; then
+      objects+=("$object")
+    fi
+  done
+  # Scan each copied dependency too. Existing bundle files are already
+  # queued, which also prevents cycles from growing the queue.
+  for ((i = 0; i < ${#objects[@]}; i++)); do
+    object="${objects[i]}"
+    if ((i > 0)); then
+      chmod u+w "$object" 2>/dev/null || true
+      install_name_tool -id "@executable_path/../Frameworks/${object##*/}" "$object" 2>/dev/null || true
+    fi
     while read -r lib; do
       [ -z "$lib" ] && continue
       case "$lib" in
         /usr/lib/*|/System/*|@*) continue ;;
       esac
       [ -f "$lib" ] || continue
-      dep="$(basename "$lib")"
+      dep="${lib##*/}"
       if [ ! -f "$fw/$dep" ]; then
         cp -f "$lib" "$fw/$dep"
-        chmod u+w "$fw/$dep" 2>/dev/null || true
-        install_name_tool -id "@executable_path/../Frameworks/$dep" "$fw/$dep" 2>/dev/null || true
+        objects+=("$fw/$dep")
       fi
-      install_name_tool -change "$lib" "@executable_path/../Frameworks/$dep" "$dylib" 2>/dev/null || true
-    done < <(otool -L "$dylib" | awk 'NR>1 {print $1}')
+      install_name_tool -change "$lib" "@executable_path/../Frameworks/$dep" "$object" 2>/dev/null || true
+    done < <(otool -L "$object" | awk 'NR>1 {print $1}')
   done
 fi
 
