@@ -391,19 +391,27 @@ static void finish(Imp *im, Obj *o) {
         im->npv = im->nfc = im->over = 0;
         snprintf(im->poly_layer, sizeof im->poly_layer, "%s", o->layer);
     } else if (eqi(o->type, "3DFACE")) {
-        if (!im->face_run) {
-            im->face_run = 1;
-            im->npv = im->nfc = im->over = 0;
-            snprintf(im->poly_layer, sizeof im->poly_layer, "%s", o->layer);
+        for (int attempt = 0; attempt < 2; attempt++) {
+            if (!im->face_run) {
+                im->face_run = 1;
+                im->npv = im->nfc = im->over = 0;
+                snprintf(im->poly_layer, sizeof im->poly_layer, "%s", o->layer);
+            }
+            if (im->nfc < OBJ_FACES) {
+                int f[4], j;
+                for (j = 0; j < 4; j++) {
+                    f[j] = vertex(im, o->p[j], 1);
+                    if (f[j] < 0) break;
+                }
+                if (j == 4) {
+                    memcpy(im->fc[im->nfc++], f, sizeof f);
+                    return;
+                }
+            }
+            /* Flush the full run and retry this face on an empty buffer. */
+            end_poly(im);
         }
-        int f[4];
-        for (int j = 0; j < 4; j++) f[j] = vertex(im, o->p[j], 1);
-        if (f[0] < 0 || f[1] < 0 || f[2] < 0 || f[3] < 0 || im->nfc >= OBJ_FACES) {
-            end_poly(im); /* full: what is gathered goes out, this face is lost */
-            st->skipped++;
-            return;
-        }
-        memcpy(im->fc[im->nfc++], f, sizeof f);
+        st->skipped++;
     } else if (eqi(o->type, "INSERT")) {
         char nm[SQS_MAX_NAME];
         cell_name(nm, o->name);
