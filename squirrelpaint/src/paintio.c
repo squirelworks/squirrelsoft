@@ -185,6 +185,11 @@ static int read_pnm(const uint8_t *d, size_t n, uint32_t *px, size_t cap, int *p
         }
         at++; /* the one space after the header */
         size_t bytes = max > 255 ? 2 : 1;
+        /* Treat CRLF as one line ending if a complete raster follows it.
+         * Otherwise the LF can itself be the first sample after a lone CR. */
+        if (d[at - 1] == '\r' && at < n && d[at] == '\n' &&
+            (n - at - 1) / bytes >= count)
+            at++;
         if ((n - at) / bytes < count) {
             say(msg, mc, "a PPM cut short");
             return -1;
