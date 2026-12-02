@@ -57,6 +57,27 @@ static int number(const char *s, double *v) {
     return end != s && *end == 0 && isfinite(*v);
 }
 
+int sqc_plot_command(const SqcDrawing *d, const char *path, int argc,
+                     char *const *argv, char *out, size_t cap) {
+    const char *size = "A3";
+    double scale = 0;
+    int landscape = 1;
+    for (int i = 0; i < argc; i++) {
+        double den;
+        const char *arg = argv[i];
+        if (eqi(arg, "PORTRAIT")) landscape = 0;
+        else if (eqi(arg, "LANDSCAPE")) landscape = 1;
+        else if (eqi(arg, "FIT")) scale = 0;
+        else if (!strncmp(arg, "1:", 2) && number(arg + 2, &den) && den > 0) scale = 1000.0 / den;
+        else size = arg;
+    }
+    SqcSheet sh;
+    if (sqc_sheet(size, landscape, &sh)) return say(out, cap, -1, "unknown sheet %s", size);
+    sh.scale = scale;
+    if (sqc_plot_svg(d, &sh, path)) return say(out, cap, -1, "can't write %s", path);
+    return say(out, cap, 0, "plotted %s on %s", path, sh.name);
+}
+
 static int is_point(const char *t) { return strchr(t, ',') || strchr(t, '<'); }
 
 /* a point; updates s->last */
@@ -428,22 +449,7 @@ int sqc_exec(SqcSession *s, const char *line, char *out, size_t cap) {
     }
     if (eqi(c, "PLOT")) {
         if (n < 2) return say(out, cap, -1, "PLOT out.svg [A4|A3|A2|A1|A0|LETTER|TABLOID] [1:N|FIT] [PORTRAIT]");
-        const char *size = "A3";
-        double scale = 0;
-        int landscape = 1;
-        for (int i = 2; i < n; i++) {
-            double den;
-            if (eqi(tok[i], "PORTRAIT")) landscape = 0;
-            else if (eqi(tok[i], "LANDSCAPE")) landscape = 1;
-            else if (eqi(tok[i], "FIT")) scale = 0;
-            else if (!strncmp(tok[i], "1:", 2) && number(tok[i] + 2, &den) && den > 0) scale = 1000.0 / den;
-            else size = tok[i];
-        }
-        SqcSheet sh;
-        if (sqc_sheet(size, landscape, &sh)) return say(out, cap, -1, "unknown sheet %s", size);
-        sh.scale = scale;
-        if (sqc_plot_svg(d, &sh, tok[1])) return say(out, cap, -1, "can't write %s", tok[1]);
-        return say(out, cap, 0, "plotted %s on %s", tok[1], sh.name);
+        return sqc_plot_command(d, tok[1], n - 2, tok + 2, out, cap);
     }
     if (eqi(c, "QUIT") || eqi(c, "EXIT")) return SQC_CMD_QUIT;
     if (eqi(c, "HELP") || eqi(c, "?"))
