@@ -33,6 +33,8 @@ static void usage(FILE *f) {
         "  psu-test [--iface FILE]        PSU load steps + telemetry (S8.3)\n"
         "  ups-test [--iface FILE]        UPS load + capacity (S8.3)\n"
         "  hid-test ENDPOINT              Soft S8.2: Soft mock USB HID (SQHID1)\n"
+        "  keyboard-hid --transport live --device VID:PID\n"
+        "  mouse-hid --transport live --device VID:PID\n"
         "                                 ENDPOINT=mock | fixtures/hid/*.sqhid\n"
         "                                 live /dev/hidraw* deferred\n"
         "  storage-test [--iface FILE]    Soft S8.4b: Soft SD/eMMC Soft bench\n"
@@ -285,6 +287,20 @@ static int cmd_ups(int argc, char **argv) {
     return cmd_power("fixtures/ups/interface.ismups", argc, argv);
 }
 
+static int cmd_live_hid(int argc, char **argv, IbHidReportKind kind) {
+    if (argc != 4 || strcmp(argv[0], "--transport") != 0 ||
+        strcmp(argv[1], "live") != 0 || strcmp(argv[2], "--device") != 0) {
+        fprintf(stderr, "expected --transport live --device VID:PID\n");
+        return 2;
+    }
+    char err[IB_MSG_LEN];
+    if (ib_hid_live_test(argv[3], kind, err, sizeof err) != 0) {
+        fprintf(stderr, "%s\n", err);
+        return 1;
+    }
+    return 0;
+}
+
 static int cmd_hid(int argc, char **argv) {
     if (argc < 1) {
         usage(stderr);
@@ -355,6 +371,10 @@ int main(int argc, char **argv) {
     if (strcmp(cmd, "psu-test") == 0) return cmd_psu(argc - 2, argv + 2);
     if (strcmp(cmd, "ups-test") == 0) return cmd_ups(argc - 2, argv + 2);
     if (strcmp(cmd, "hid-test") == 0) return cmd_hid(argc - 2, argv + 2);
+    if (strcmp(cmd, "keyboard-hid") == 0)
+        return cmd_live_hid(argc - 2, argv + 2, IB_HID_KIND_BOOT_KEYBOARD);
+    if (strcmp(cmd, "mouse-hid") == 0)
+        return cmd_live_hid(argc - 2, argv + 2, IB_HID_KIND_BOOT_MOUSE);
     if (strcmp(cmd, "storage-test") == 0) return cmd_storage(argc - 2, argv + 2);
     if (strcmp(cmd, "demo") == 0) {
         int a = cmd_keyboard(0, NULL);
