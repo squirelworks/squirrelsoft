@@ -24,6 +24,9 @@ make -C squirrelramtest test
 | `selftest [--iface FILE] [--spd-cdc PATH] [--live-march EP] [--report FILE]` | Fixture or Soft live Soft march |
 | `demo` | show + selftest + `build/demo-ramtest-report.txt` |
 
+Unsupported options and missing option values exit with status 2 before
+running a fixture test or writing a report.
+
 ## Related
 
 - Soft harness (`memory-test`): `squirrelismbench/` (`docs/spd-cdc.md`, `docs/psram-live.md`)
