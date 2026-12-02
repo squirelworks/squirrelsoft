@@ -12,6 +12,10 @@ manager's indexed palette, then submits it through the native window ABI.
 It draws again when it receives a paint event. Click the toggle or press
 Space to change its state. Esc or the close box dismisses the window.
 
+Native programs can reuse `window.c` and `window.h`. The backend accepts
+caller-owned canvas and conversion buffers. It opens a window sized for
+the canvas, presents pixels, and returns native events to the caller.
+
 To test in QEMU, build the protected-mode `os.img` with Squirrel OS/2's
 `tools/build.sh`, then create a scratch SQFS disk:
 
