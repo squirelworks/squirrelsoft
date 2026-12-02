@@ -1,4 +1,4 @@
-# Build and test on every push to main and every pull request.
+# Build and test on every push to main, every pull request, and on demand.
 # Debug builds only: no signing secrets and no release bundles. This workflow
 # must never build or upload .aab files or publish anything. AABs never go to
 # GitHub, and Play uploads are done by the owner by hand.
@@ -10,13 +10,16 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # A newer revision supersedes only an earlier run for the same PR.
+  # Unique keys preserve pending runs for main pushes and manual requests.
+  group: ${{ github.event_name == 'pull_request' && format('ci-pr-{0}', github.event.pull_request.number) || format('ci-run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   host:
