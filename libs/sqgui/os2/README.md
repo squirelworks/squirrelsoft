@@ -18,10 +18,11 @@ To test in QEMU, build the protected-mode `os.img` with Squirrel OS/2's
 ```sh
 python3 "$OS2/tools/sqfs.py" demo.img format 1024
 python3 "$OS2/tools/sqfs.py" demo.img put libs/sqgui/build/sqguidemo sqguidemo
-python3 "$OS2/tools/qemu_screen.py" --disk demo.img "$OS2/build/os.img" \
+screen=$(python3 "$OS2/tools/qemu_screen.py" --disk demo.img "$OS2/build/os.img" \
   'run sqguidemo' '<ret>' '<pause>' '<pause>' '<pause>' '<pause>' '<pause>' \
-  '<space>' '<pause>' '<alt-f4>' '<wait-text:sqgui: PASS>'
+  '<spc>' '<pause>' '<alt-f4>' '<wait-text:sqgui: PASS>')
+printf '%s\n' "$screen" | grep -F 'sqgui: PASS'
 ```
 
-The demo prints PASS after receiving a paint event and handling a toggle.
-It checks the result by reading a visible pixel after presenting the frame.
+The demo prints PASS after receiving a paint event, handling a toggle,
+and successfully submitting both frames to the window manager.

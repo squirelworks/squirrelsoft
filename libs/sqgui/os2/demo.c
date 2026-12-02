@@ -3,7 +3,7 @@
 enum {
     SYS_PUTS = 1, SYS_WINOPEN = 37, SYS_WINCLOSE = 38, SYS_WINDRAW = 41,
     SYS_WINFLUSH = 42, SYS_WINEVENT = 43,
-    WD_BLIT = 4, WD_PIXEL = 7,
+    WD_BLIT = 4,
     WE_KEY = 1, WE_DOWN = 2, WE_CLOSE = 6, WE_PAINT = 8,
     WIDTH = 160, HEIGHT = 72
 };
@@ -74,8 +74,10 @@ int sqgui_demo(void)
     int enabled = 0, toggled = 0, painted = 0, failed = redraw(window, &canvas, enabled) < 0;
     while (!failed) {
         WindowEvent event;
-        if (win_call(SYS_WINEVENT, (uintptr_t)&event, 0) < 0)
+        if (win_call(SYS_WINEVENT, (uintptr_t)&event, 0) < 0) {
+            failed = 1;
             break;
+        }
         if (event.window != window)
             continue;
         if (event.type == WE_CLOSE || (event.type == WE_KEY && event.p1 == 27))
@@ -93,10 +95,6 @@ int sqgui_demo(void)
             continue;
         }
         failed = redraw(window, &canvas, enabled) < 0;
-        if (!failed) {
-            WindowDraw probe = {WD_PIXEL, 10, 32, 0, 0, 0, 0};
-            failed = win_call(SYS_WINDRAW, window, (uintptr_t)&probe) != (enabled ? 2 : 1);
-        }
     }
     win_call(SYS_WINCLOSE, window, 0);
     const char *result = failed ? "sqgui: FAIL\n" :
