@@ -226,13 +226,18 @@ int sqg_list(sqg_ui *ui, sqg_id id, sqg_rect r, const char *const *rows, int n, 
         visible = 1;
     int over = sqg_rect_contains(r, ui->in.mx, ui->in.my);
     track(ui, id, r);
-    if (over && ui->in.wheel)
-        *top -= ui->in.wheel * 3;
+    int max_top = n > visible ? n - visible : 0;
+    int64_t scrolled = *top;
+    if (over)
+        scrolled -= (int64_t)ui->in.wheel * 3;
+    *top = scrolled < 0 ? 0 : scrolled > max_top ? max_top : (int)scrolled;
     if (ui->in.pressed && over) {
-        int i = *top + (ui->in.my - inner.y) / row_h;
-        if (i >= 0 && i < n && i != *sel) {
-            *sel = i;
-            changed = 1;
+        if (sqg_rect_contains(inner, ui->in.mx, ui->in.my)) {
+            int row = (ui->in.my - inner.y) / row_h;
+            if (row < n - *top && *top + row != *sel) {
+                *sel = *top + row;
+                changed = 1;
+            }
         }
         ui->focus = id;
     }
@@ -255,11 +260,6 @@ int sqg_list(sqg_ui *ui, sqg_id id, sqg_rect r, const char *const *rows, int n, 
                 *top = s - visible + 1;
         }
     }
-    if (*top > n - visible)
-        *top = n - visible;
-    if (*top < 0)
-        *top = 0;
-
     sqg_bevel(ui->cv, r, 1, 0, t);
     sqg_fill(ui->cv, inner, t->window);
     sqg_rect old = sqg_clip(ui->cv, sqg_rect_intersect(inner, ui->cv->clip));
