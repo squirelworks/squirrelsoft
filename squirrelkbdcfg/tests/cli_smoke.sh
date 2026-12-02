@@ -17,4 +17,19 @@ if "$BUILD/squirrelkbdcfg" layout-swap A UNKNOWN "$BUILD/swapped.sqkb"; then
     exit 1
 fi
 tr -d '\r' < "$BUILD/swapped.sqkb" | grep -qx 'key A: 3 13'
+mkdir -p "$BUILD/export-directory"
+if "$BUILD/squirrelkbdcfg" layout-swap A ENT "$BUILD/export-directory"; then
+    echo "export to a directory was accepted" >&2
+    exit 1
+fi
+[ -d "$BUILD/export-directory" ]
+if [ "$(uname -s)" = Linux ]; then
+    # Reject the buffered write during fclose while an older export exists.
+    cp "$BUILD/swapped.sqkb" "$BUILD/preserved.sqkb"
+    if (trap '' XFSZ; ulimit -f 0; "$BUILD/squirrelkbdcfg" layout-swap A S "$BUILD/preserved.sqkb"); then
+        echo "failed write reported success" >&2
+        exit 1
+    fi
+    cmp "$BUILD/swapped.sqkb" "$BUILD/preserved.sqkb"
+fi
 echo "cli_smoke ok"

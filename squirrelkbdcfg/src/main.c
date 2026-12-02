@@ -129,8 +129,10 @@ int main(int argc, char **argv)
             fprintf(stderr, "load: %s\n", err);
             return 1;
         }
-        if (kb_cfg_from_iface(&k, &cfg) != 0 || kb_cfg_write(out, &cfg) != 0)
+        if (kb_cfg_from_iface(&k, &cfg) != 0 || kb_cfg_write(out, &cfg) != 0) {
+            fprintf(stderr, "cannot write config: %s\n", out);
             return 1;
+        }
         printf("wrote %s\n", out);
         return 0;
     }
