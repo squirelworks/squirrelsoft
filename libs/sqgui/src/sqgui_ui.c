@@ -255,9 +255,9 @@ int sqg_list(sqg_ui *ui, sqg_id id, sqg_rect r, const char *const *rows, int n, 
             *sel = s;
             changed = 1;
             if (s < *top)
-                *top = s;
-            if (s >= *top + visible)
-                *top = s - visible + 1;
+                *top = s < 0 ? 0 : s;
+            else if (s - *top >= visible)
+                *top = s >= n ? max_top : s - visible + 1;
         }
     }
     sqg_bevel(ui->cv, r, 1, 0, t);

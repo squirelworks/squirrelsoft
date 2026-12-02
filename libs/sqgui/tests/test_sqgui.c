@@ -319,6 +319,11 @@ static void test_list(void)
     in.wheel = -10;                                         /* scroll and click in one frame */
     frame_begin(); ch = sqg_list(&ui, 5, r, rows, 8, &sel, &top); frame_end();
     CHECK(ch && top == 5 && sel == 5);
+    release();
+    sel = -2;
+    in.key = SQG_KEY_DOWN;
+    frame_begin(); ch = sqg_list(&ui, 5, r, rows, 8, &sel, &top); frame_end();
+    CHECK(ch && top == 0);
 }
 
 static void test_textfield(void)
