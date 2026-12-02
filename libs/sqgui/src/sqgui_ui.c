@@ -438,7 +438,7 @@ int sqg_textbox(sqg_ui *ui, sqg_rect r, const char *text)
     int x = 0, line = 0;
     char one[2] = { 0, 0 };
     for (const unsigned char *p = (const unsigned char *)text; *p; p++) {
-        if ((*p & 0xC0) == 0x80)
+        if ((*p & 0xC0) == 0x80 || (*p == '\r' && p[1] == '\n'))
             continue;
         if (*p == '\n' || x >= cols) {
             line++;
