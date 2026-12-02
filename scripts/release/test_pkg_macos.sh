@@ -5,7 +5,7 @@ here="$(cd "$(dirname "$0")" && pwd)"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 mkdir "$tmp/stage" "$tmp/deps" "$tmp/bin" "$tmp/out"
-touch "$tmp/stage/demo" "$tmp/deps/"lib{A,B,C}.dylib
+touch "$tmp/stage/demo" "$tmp/stage/plugin.so" "$tmp/deps/"lib{A,B,C,D}.dylib
 export PACKAGE_TEST_DEPS="$tmp/deps" PACKAGE_TEST_LOG="$tmp/rewrites"
 export PACKAGE_TEST_BUNDLE="$tmp/captured.app"
 
@@ -17,6 +17,8 @@ case "${2##*/}" in
   libA.dylib) dep=libB ;;
   libB.dylib) dep=libC ;;
   libC.dylib) dep=libA ;;
+  plugin.so) dep=libD ;;
+  libD.dylib) exit 0 ;;
   *) exit 1 ;;
 esac
 printf '\t%s/%s.dylib (compatibility version 1.0.0, current version 1.0.0)\n' "$PACKAGE_TEST_DEPS" "$dep"
@@ -39,7 +41,7 @@ EOF
 chmod +x "$tmp/bin/"*
 PATH="$tmp/bin:$PATH" bash "$here/pkg_macos.sh" "$tmp/stage" Demo demo 1.2.3 "$tmp/out"
 
-for dep in libA libB libC; do
+for dep in libA libB libC libD; do
   if [ ! -f "$PACKAGE_TEST_BUNDLE/Contents/Frameworks/$dep.dylib" ]; then
     echo "Missing bundled dependency: $dep.dylib" >&2
     exit 1
@@ -49,5 +51,6 @@ grep -Fxq 'demo @executable_path/../Frameworks/libA.dylib' "$PACKAGE_TEST_LOG"
 grep -Fxq 'libA.dylib @executable_path/../Frameworks/libB.dylib' "$PACKAGE_TEST_LOG"
 grep -Fxq 'libB.dylib @executable_path/../Frameworks/libC.dylib' "$PACKAGE_TEST_LOG"
 grep -Fxq 'libC.dylib @executable_path/../Frameworks/libA.dylib' "$PACKAGE_TEST_LOG"
-[ "$(wc -l < "$PACKAGE_TEST_LOG")" -eq 4 ]
+grep -Fxq 'plugin.so @executable_path/../Frameworks/libD.dylib' "$PACKAGE_TEST_LOG"
+[ "$(wc -l < "$PACKAGE_TEST_LOG")" -eq 5 ]
 echo 'macOS packaging dependency smoke passed'

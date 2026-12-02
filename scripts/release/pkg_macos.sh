@@ -31,7 +31,7 @@ done
 # Bundle non-system dylibs the binary links (Homebrew SDL2, etc.).
 if command -v otool >/dev/null; then
   objects=("$macos/$binary")
-  for object in "$fw"/*.dylib; do
+  for object in "$fw"/*.dylib "$fw"/*.so; do
     if [ -f "$object" ]; then
       objects+=("$object")
     fi
