@@ -23,6 +23,8 @@ typedef struct {
 
 int ms_cfg_from_iface(const MsIface *m, MsCfg *cfg);
 int ms_cfg_write(const char *path, const MsCfg *cfg);
+/* Export an edited profile without overwriting any existing file. */
+int ms_cfg_create(const char *path, const MsCfg *cfg);
 int ms_cfg_read(const char *path, MsCfg *cfg, char *err, int errlen);
 /* 1 if cfg matches iface DPI + button settings. */
 int ms_cfg_matches_iface(const MsCfg *cfg, const MsIface *m);
