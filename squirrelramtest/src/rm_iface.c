@@ -1,5 +1,6 @@
 #include "rm_iface.h"
 
+#include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -7,7 +8,7 @@
 int rm_iface_parse(RmIface *m, const char *text, char *err, int err_cap)
 {
     char *buf, *save = NULL, *line;
-    int saw = 0, line_no = 0, spd_set = 0;
+    int saw = 0, line_no = 0, declared_spd_len = 0;
 
     if (!m || !text) {
         if (err && err_cap)
@@ -16,7 +17,6 @@ int rm_iface_parse(RmIface *m, const char *text, char *err, int err_cap)
     }
     memset(m, 0, sizeof *m);
     m->spd_i2c_addr = 0x50;
-    m->spd_len = 16;
     m->dq_width = 8;
     m->banks = 2;
     m->density_kib = 8192;
@@ -34,8 +34,6 @@ int rm_iface_parse(RmIface *m, const char *text, char *err, int err_cap)
     while (line) {
         char *t = line;
         char *e;
-        char key[64], val[400];
-        char *vk, *vv;
 
         line_no++;
         while (*t == ' ' || *t == '\t')
@@ -59,18 +57,24 @@ int rm_iface_parse(RmIface *m, const char *text, char *err, int err_cap)
             line = strtok_r(NULL, "\n", &save);
             continue;
         }
-        if (sscanf(t, "%63[^:]: %399[^\n]", key, val) != 2) {
+        char *separator = strchr(t, ':');
+        if (!separator || separator == t || separator - t > 63) {
             if (err && err_cap)
                 snprintf(err, (size_t)err_cap, "line %d: key: value", line_no);
             free(buf);
             return -1;
         }
-        vk = key;
-        while (*vk == ' ' || *vk == '\t')
-            vk++;
-        vv = val;
-        while (*vv == ' ' || *vv == '\t')
+        *separator = 0;
+        const char *vk = t;
+        const char *vv = separator + 1;
+        while (isspace((unsigned char)*vv))
             vv++;
+        if (!*vv) {
+            if (err && err_cap)
+                snprintf(err, (size_t)err_cap, "line %d: key: value", line_no);
+            free(buf);
+            return -1;
+        }
         if (strcmp(vk, "part") == 0)
             snprintf(m->part, sizeof m->part, "%s", vv);
         else if (strcmp(vk, "density_kib") == 0)
@@ -82,9 +86,18 @@ int rm_iface_parse(RmIface *m, const char *text, char *err, int err_cap)
                 m->spd_i2c_addr = (int)strtol(vv, NULL, 16);
             else
                 m->spd_i2c_addr = atoi(vv);
-        } else if (strcmp(vk, "spd_bytes") == 0)
-            m->spd_len = atoi(vv);
-        else if (strcmp(vk, "dq_width") == 0)
+        } else if (strcmp(vk, "spd_bytes") == 0) {
+            char *end;
+            long count = strtol(vv, &end, 10);
+            if (end == vv || *end || count < 2 || count > RM_SPD_MAX) {
+                if (err && err_cap)
+                    snprintf(err, (size_t)err_cap, "line %d: spd_bytes must be 2..%d",
+                             line_no, RM_SPD_MAX);
+                free(buf);
+                return -1;
+            }
+            declared_spd_len = (int)count;
+        } else if (strcmp(vk, "dq_width") == 0)
             m->dq_width = atoi(vv);
         else if (strcmp(vk, "pattern_bytes") == 0)
             m->pattern_bytes = atoi(vv);
@@ -93,26 +106,32 @@ int rm_iface_parse(RmIface *m, const char *text, char *err, int err_cap)
         else if (strcmp(vk, "spd") == 0) {
             int n = 0;
             const char *p = vv;
-            while (*p && n < RM_SPD_MAX) {
-                char *end = NULL;
-                unsigned long v;
-                while (*p == ' ' || *p == '\t')
+            while (*p) {
+                while (isspace((unsigned char)*p))
                     p++;
                 if (!*p)
                     break;
-                v = strtoul(p, &end, 16);
-                if (end == p) {
+                char *end;
+                unsigned long v = strtoul(p, &end, 16);
+                if (*p == '+' || *p == '-' || end == p || v > 0xfful ||
+                    (*end && !isspace((unsigned char)*end))) {
                     if (err && err_cap)
-                        snprintf(err, (size_t)err_cap, "line %d: bad spd hex",
+                        snprintf(err, (size_t)err_cap, "line %d: invalid SPD byte",
                                  line_no);
                     free(buf);
                     return -1;
                 }
-                m->spd[n++] = (unsigned char)(v & 0xffu);
+                if (n == RM_SPD_MAX) {
+                    if (err && err_cap)
+                        snprintf(err, (size_t)err_cap, "line %d: SPD exceeds %d bytes",
+                                 line_no, RM_SPD_MAX);
+                    free(buf);
+                    return -1;
+                }
+                m->spd[n++] = (unsigned char)v;
                 p = end;
             }
             m->spd_len = n;
-            spd_set = 1;
         }
         line = strtok_r(NULL, "\n", &save);
     }
@@ -122,9 +141,15 @@ int rm_iface_parse(RmIface *m, const char *text, char *err, int err_cap)
             snprintf(err, (size_t)err_cap, "missing header");
         return -1;
     }
-    if (!spd_set || m->spd_len < 2 || m->spd_len > RM_SPD_MAX) {
+    if (m->spd_len < 2) {
         if (err && err_cap)
             snprintf(err, (size_t)err_cap, "spd required (2..%d bytes)", RM_SPD_MAX);
+        return -1;
+    }
+    if (declared_spd_len && declared_spd_len != m->spd_len) {
+        if (err && err_cap)
+            snprintf(err, (size_t)err_cap, "spd_bytes says %d but SPD has %d bytes",
+                     declared_spd_len, m->spd_len);
         return -1;
     }
     if (m->banks < 1 || m->banks > 8 || m->density_kib <= 0 || m->dq_width <= 0) {
