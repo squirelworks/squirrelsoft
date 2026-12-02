@@ -11,6 +11,8 @@ from __future__ import annotations
 import os
 import sys
 import uuid
+from itertools import count
+from pathlib import Path
 
 
 def main() -> int:
@@ -58,25 +60,44 @@ def main() -> int:
     feature = Feature(db, "DefaultFeature", "Main", "Everything", 0, 1)
     # level 1 cabinet; AbsoluteSource is the stage folder
     cab = msilib.CAB("data")
-    root = Directory(db, cab, None, stage, "TARGETDIR", "SourceDir", 0)
+    stage_path = Path(stage).resolve()
+    root = Directory(db, cab, None, str(stage_path), "TARGETDIR", "SourceDir", 0)
+    program_folder = "ProgramFiles64Folder" if msilib.Win64 else "ProgramFilesFolder"
     prog = Directory(
         db,
         cab,
         root,
-        None,
-        "ProgramFilesFolder",
-        "PFiles|ProgramFilesFolder",
+        "",
+        program_folder,
+        ".",
         0,
     )
-    co = Directory(db, cab, prog, None, "SQUIRRELDIR", "SquirrelWorks", 0)
-    install = Directory(db, cab, co, None, "INSTALLDIR", product, 0)
 
-    for name in sorted(os.listdir(stage)):
-        path = os.path.join(stage, name)
-        if not os.path.isfile(path):
-            continue
-        install.start_component(name.replace(".", "_"), feature, 0, name, keyfile=name)
-        install.add_file(name)
+    def directory(parent, physical, identifier, name):
+        default = f"{parent.make_short(name)}|{name}"
+        return Directory(db, cab, parent, physical, identifier, default, 0)
+
+    co = directory(prog, "", "SQUIRRELDIR", "SquirrelWorks")
+    install = directory(co, "", "INSTALLDIR", product)
+    identifiers = count(1)
+
+    def add_stage(path, target):
+        for entry in sorted(path.iterdir()):
+            if entry.is_dir() and not entry.is_symlink():
+                child = directory(target, entry.name, f"DIR_{next(identifiers)}", entry.name)
+                add_stage(entry, child)
+            elif entry.is_file():
+                relative = entry.relative_to(stage_path).as_posix()
+                target.start_component(
+                    f"FILE_{next(identifiers)}",
+                    feature,
+                    0,
+                    keyfile=entry.name,
+                    uuid=guid(f"squirrelsoft:{product}:file:{relative}"),
+                )
+                target.add_file(entry.name)
+
+    add_stage(stage_path, install)
 
     cab.commit(db)
     db.Commit()
