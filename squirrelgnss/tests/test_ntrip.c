@@ -210,6 +210,32 @@ static void test_tls_unsupported(void) {
     CHECK(strstr(err, "TLS") != NULL);
 }
 
+static long count_writes(void *ctx, const void *buf, size_t n) {
+    (void)buf;
+    ++*(int *)ctx;
+    return (long)n;
+}
+
+static void test_live_auth_requires_tls(void) {
+    SqntTcp tcp = {.sock = SQNT_TCP_CLOSED, .use_tls = 1};
+    SqntIo io = sqnt_tcp_io(&tcp);
+    int writes = 0;
+    io.ctx = &writes;
+    io.write = count_writes;
+    SqntClient client;
+    SqntRequest req;
+    unsigned char body[64];
+    sqnt_client_init(&client, io, body, sizeof body);
+    sqnt_request_init(&req);
+    snprintf(req.user, sizeof req.user, "fixture");
+    CHECK(sqnt_client_request(&client, &req) < 0);
+    CHECK(!client.request_sent && writes == 0 && strstr(client.err, "requires verified TLS"));
+    req.user[0] = 0;
+    snprintf(req.password, sizeof req.password, "fixture");
+    CHECK(sqnt_client_request(&client, &req) < 0);
+    CHECK(!client.request_sent && writes == 0);
+}
+
 static void test_loopback_tcp_caster(void) {
     /* Local 127.0.0.1 only: synthetic caster, no remote host and no credentials. */
     SqntTcp listener, server, client;
@@ -279,5 +305,6 @@ void test_ntrip_all(int *checks, int *failures) {
     test_memio_client_stream();
     test_memio_client_sourcetable();
     test_tls_unsupported();
+    test_live_auth_requires_tls();
     test_loopback_tcp_caster();
 }
