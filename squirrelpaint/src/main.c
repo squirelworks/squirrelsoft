@@ -67,6 +67,49 @@ static int open_file(PaintGui *g, const char *path, char *msg, size_t cap) {
     return 0;
 }
 
+#ifndef _WIN32
+/* Follow the final component even if its target does not exist yet. Relative
+ * targets are interpreted from the directory that contains each link. */
+static char *save_target(const char *path) {
+    char *target = strdup(path);
+    for (int links = 0; target; links++) {
+        struct stat entry;
+        if (lstat(target, &entry) != 0) {
+            if (errno == ENOENT) return target;
+            break;
+        }
+        if (!S_ISLNK(entry.st_mode)) return target;
+        if (links == 40) break;
+
+        const char *slash = strrchr(target, '/');
+        size_t prefix = slash ? (size_t)(slash - target + 1) : 0;
+        size_t room = 256;
+        char *next = NULL;
+        for (;;) {
+            next = malloc(prefix + room + 1);
+            if (!next) break;
+            ssize_t n = readlink(target, next + prefix, room);
+            if (n >= 0 && (size_t)n < room) {
+                next[prefix + (size_t)n] = '\0';
+                if (next[prefix] == '/')
+                    memmove(next, next + prefix, (size_t)n + 1);
+                else
+                    memcpy(next, target, prefix);
+                break;
+            }
+            free(next);
+            next = NULL;
+            if (n < 0 || room > (SIZE_MAX - prefix - 1) / 2) break;
+            room *= 2;
+        }
+        free(target);
+        target = next;
+    }
+    free(target);
+    return NULL;
+}
+#endif
+
 /* A sibling temporary file makes the final replacement a same-directory move. */
 static int save_image(const char *path, size_t n, char *msg, size_t cap) {
     const char *slash = strrchr(path, '/');
@@ -138,7 +181,18 @@ static int save_file(PaintGui *g, const char *path, char *msg, size_t cap) {
         snprintf(msg, cap, "too big to write");
         return -1;
     }
+#ifdef _WIN32
     if (save_image(path, n, msg, cap)) return -1;
+#else
+    char *target = save_target(path);
+    if (!target) {
+        snprintf(msg, cap, "cannot resolve the destination image");
+        return -1;
+    }
+    int result = save_image(target, n, msg, cap);
+    free(target);
+    if (result) return -1;
+#endif
     if (path != g->path) snprintf(g->path, sizeof g->path, "%s", path);
     return 0;
 }
