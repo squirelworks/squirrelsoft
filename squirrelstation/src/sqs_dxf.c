@@ -300,9 +300,9 @@ static void finish(Imp *im, Obj *o) {
                 if (d->levels[i].id == id) {
                     int c = o->color < 0 ? -o->color : o->color;
                     if (c >= 1 && c <= 7) d->levels[i].color = BASIC[c];
-                    /* a negative colour means off; a frozen layer is written off too */
+                    /* The off state (colour sign) is independent of freezing. */
                     d->levels[i].frozen = (o->flags & 1) != 0;
-                    d->levels[i].visible = o->color >= 0 || d->levels[i].frozen;
+                    d->levels[i].visible = o->color >= 0;
                 }
         }
         return;
@@ -599,7 +599,7 @@ int sqs_export_dxf(const SqsDesign *d, const char *path) {
         const SqsLevel *lv = &d->levels[i];
         int c = aci(lv->color);
         fprintf(f, "0\nLAYER\n2\n%s\n70\n%d\n62\n%d\n6\nCONTINUOUS\n", lv->name, lv->frozen ? 1 : 0,
-                lv->visible && !lv->frozen ? c : -c);
+                lv->visible ? c : -c);
     }
     fprintf(f, "0\nENDTAB\n0\nENDSEC\n");
 
