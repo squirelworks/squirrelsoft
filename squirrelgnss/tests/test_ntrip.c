@@ -1,4 +1,12 @@
 /* NTRIP client: synthetic HTTP/ICY bytes and local loopback TCP. No remote network. */
+#ifndef _WIN32
+#define _POSIX_C_SOURCE 200809L
+#endif
+#ifdef _WIN32
+#include <windows.h>
+#else
+#include <time.h>
+#endif
 #include "sqntrip.h"
 
 #include <stdio.h>
@@ -293,6 +301,53 @@ static void test_loopback_tcp_caster(void) {
     sqnt_tcp_close(&listener);
 }
 
+static void test_loopback_response_deadline(void) {
+    SqntTcp listener, server, client;
+    char err[160], portstr[16];
+    int port;
+    int rc = sqnt_tcp_listen_loopback(&listener, &port, err, sizeof err);
+    CHECK(rc == 0);
+    if (rc) return;
+    snprintf(portstr, sizeof portstr, "%d", port);
+    rc = sqnt_tcp_connect(&client, "127.0.0.1", portstr, 0, err, sizeof err);
+    CHECK(rc == 0);
+    if (rc == 0) {
+        rc = sqnt_tcp_accept(&listener, &server, err, sizeof err);
+        CHECK(rc == 0);
+        if (rc == 0) {
+            CHECK(client.response_timeout_ms == SQNT_RESPONSE_TIMEOUT_MS);
+            client.response_timeout_ms = 400;
+            SqntIo caster = sqnt_tcp_io(&server);
+            unsigned char body[64];
+            SqntClient cli;
+            sqnt_client_init(&cli, sqnt_tcp_io(&client), body, sizeof body);
+
+            const char first[] = "ICY 200";
+            CHECK(caster.write(caster.ctx, first, sizeof first - 1) == sizeof first - 1);
+            CHECK(sqnt_client_pump(&cli) == 0 && !cli.parser.header_done);
+            uint64_t deadline = client.response_deadline_ms;
+#ifdef _WIN32
+            Sleep(40);
+#else
+            struct timespec delay = {0, 40000000};
+            nanosleep(&delay, NULL);
+#endif
+            const char rest[] = " OK\r\n\r\ncorrections";
+            CHECK(caster.write(caster.ctx, rest, sizeof rest - 1) == sizeof rest - 1);
+            CHECK(sqnt_client_drain_headers(&cli) == 0);
+            while (cli.parser.body_len < sizeof "corrections" - 1 && sqnt_client_pump(&cli) == 0) {}
+            CHECK(cli.parser.body_len == sizeof "corrections" - 1);
+            CHECK(memcmp(body, "corrections", sizeof "corrections" - 1) == 0);
+            CHECK(deadline != 0 && client.response_deadline_ms == deadline);
+            CHECK(sqnt_client_pump(&cli) < 0 && !cli.eof);
+            CHECK(strstr(cli.err, "response deadline expired") != NULL);
+            sqnt_tcp_close(&server);
+        }
+        sqnt_tcp_close(&client);
+    }
+    sqnt_tcp_close(&listener);
+}
+
 void test_ntrip_all(int *checks, int *failures) {
     nchecks = checks;
     nfails = failures;
@@ -307,4 +362,5 @@ void test_ntrip_all(int *checks, int *failures) {
     test_tls_unsupported();
     test_live_auth_requires_tls();
     test_loopback_tcp_caster();
+    test_loopback_response_deadline();
 }

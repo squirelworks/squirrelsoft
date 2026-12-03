@@ -1070,23 +1070,29 @@ int main(int argc, char **argv) {
             return 1;
         }
         /* A few body pumps so stream mounts show a sample; sourcetable drains. */
+        int response_ok = 1;
         if (cli.parser.kind == SQNT_KIND_SOURCETABLE) {
-            sqnt_client_drain_body(&cli);
+            int drained = sqnt_client_drain_body(&cli);
             SqntSourcetable st;
             int n = sqnt_parse_sourcetable((const char *)body, cli.parser.body_len, &st);
+            response_ok = drained == 0 || st.complete;
             printf("ntrip status=%d kind=sourcetable entries=%d complete=%d\n", cli.parser.status, n,
                    st.complete);
             for (int k = 0; k < st.n && k < 8; k++)
                 printf("  STR %s %s %s\n", st.entry[k].mount, st.entry[k].format, st.entry[k].nav_system);
         } else {
             for (int k = 0; k < 8 && !cli.eof; k++) {
-                if (sqnt_client_pump(&cli) < 0) break;
+                if (sqnt_client_pump(&cli) < 0) {
+                    response_ok = cli.parser.body_len > 0;
+                    break;
+                }
             }
             printf("ntrip status=%d kind=%d icy=%d body=%zu\n", cli.parser.status, cli.parser.kind,
                    cli.parser.icy, cli.parser.body_len);
         }
+        if (!response_ok) fprintf(stderr, "squirrelgnss: %s\n", cli.err);
         sqnt_client_close(&cli);
-        return cli.parser.status == 200 ? 0 : 1;
+        return response_ok && cli.parser.status == 200 ? 0 : 1;
     }
     if (!strcmp(cmd, "guide")) {
         SqgGeodetic here, target;

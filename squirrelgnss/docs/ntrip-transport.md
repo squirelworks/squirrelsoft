@@ -34,6 +34,10 @@ or connecting. For a build with verified TLS, the invocation is:
 
 ## Spec notes
 
+An outgoing TCP connection has 10 seconds from the first response read to
+collect headers and body data. Partial progress does not extend that window.
+This bound applies to response reads after connecting and sending the request.
+
 Public NTRIP 1.0 (RTCM Paper 200-2004/SC104-STD) and NTRIP 2.0 HTTP headers.
 Correction bodies are framed by `sqrtcm` (see `docs/rtcm-decode.md`).
 
