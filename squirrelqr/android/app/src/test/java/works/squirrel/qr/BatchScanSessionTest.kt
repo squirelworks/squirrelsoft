@@ -75,4 +75,28 @@ class BatchScanSessionTest {
         assertEquals("\"say \"\"hi\"\"\"", BatchScanSession.csvField("say \"hi\""))
         assertEquals("\"line1\nline2\"", BatchScanSession.csvField("line1\nline2"))
     }
+
+    @Test
+    fun csvFieldsWithFormulaMarkersAreQuotedAsLiteralText() {
+        for (marker in "=+-@\uFF1D\uFF0B\uFF0D\uFF20") {
+            val label = "$marker label"
+            assertEquals("\"'$label\"", BatchScanSession.csvField(label))
+            val indented = " \uFEFF$label"
+            assertEquals("\"'$indented\"", BatchScanSession.csvField(indented))
+        }
+        assertEquals("\"'\tlabel\"", BatchScanSession.csvField("\tlabel"))
+        assertEquals("\"'\r\nlabel\"", BatchScanSession.csvField("\r\nlabel"))
+        assertEquals("label = + - @", BatchScanSession.csvField("label = + - @"))
+    }
+
+    @Test
+    fun exportCsvProtectsBothTextColumnsWithoutChangingTimestampsOrPlainText() {
+        val batch = BatchScanSession()
+        batch.tryAdd(ScanEntry("+ label, \"quoted\"", "@ format", 42L))
+        assertEquals(
+            "format,timestamp_ms,text\n\"'@ format\",42,\"'+ label, \"\"quoted\"\"\"\n",
+            batch.exportCsv()
+        )
+        assertEquals("@ format\t+ label, \"quoted\"\n", batch.exportText())
+    }
 }
