@@ -5,8 +5,15 @@ G=${1:-build}/squirrelgnss
 fail() { echo "FAIL: $*" >&2; exit 1; }
 
 [ "$($G llh2ecef 0,0,0)" = "6378137.0000 0.0000 0.0000" ] || fail "llh2ecef"
+[ "$($G llh2ecef ' 0 , 0, 0 ')" = "6378137.0000 0.0000 0.0000" ] || fail "coordinate whitespace"
+for coord in 35,139,50oops 35,139,50,1 91,139,50 35,139,inf; do
+    $G llh2ecef "$coord" >/dev/null 2>&1
+    [ $? -eq 2 ] || fail "invalid geodetic coordinate $coord"
+done
 [ "$($G ecef2llh 0,0,6356752.314245)" = "90.0000000000 0.0000000000 0.0000" ] || fail "ecef2llh at the pole"
+$G ecef2llh 6378137,0,0,1 >/dev/null 2>&1; [ $? -eq 2 ] || fail "extra ECEF component"
 $G stakeout 35,139,50 35.001,139,50 | grep -q "N=110.9" || fail "stakeout"
+$G stakeout 35,139,50 35,139,nan >/dev/null 2>&1; [ $? -eq 2 ] || fail "non-finite stakeout coordinate"
 [ "$($G sky | wc -l)" -ge 8 ] || fail "sky"
 $G sky 89.9,0,0 | grep -q "^PRN" || fail "sky at the pole"
 out=$($G demo-track 3) || fail "demo-track exit"

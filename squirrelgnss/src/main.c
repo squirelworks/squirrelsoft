@@ -6,13 +6,29 @@
 #include "sqrtcm.h"
 #include "sqrtk.h"
 
+#include <ctype.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
+static int parse_triplet(const char *s, double *x, double *y, double *z) {
+    double *const component[] = {x, y, z};
+    for (int i = 0; i < 3; i++) {
+        char *end;
+        double value = strtod(s, &end);
+        if (end == s || !isfinite(value)) return 0;
+        while (isspace((unsigned char)*end)) end++;
+        if (*end != (i < 2 ? ',' : '\0')) return 0;
+        *component[i] = value;
+        s = end + (i < 2);
+    }
+    return 1;
+}
+
 static int parse_llh(const char *s, SqgGeodetic *g) {
-    return sscanf(s, "%lf,%lf,%lf", &g->lat_deg, &g->lon_deg, &g->height_m) == 3;
+    return parse_triplet(s, &g->lat_deg, &g->lon_deg, &g->height_m) &&
+           g->lat_deg >= -90 && g->lat_deg <= 90;
 }
 
 /* v with `places` decimals, and no "-0.00" for a value that rounds to zero */
@@ -770,7 +786,7 @@ int main(int argc, char **argv) {
     if (!strcmp(cmd, "ecef2llh")) {
         SqgEcef e;
         SqgGeodetic g;
-        if (argc != 3 || sscanf(argv[2], "%lf,%lf,%lf", &e.x, &e.y, &e.z) != 3) return usage(stderr), 2;
+        if (argc != 3 || !parse_triplet(argv[2], &e.x, &e.y, &e.z)) return usage(stderr), 2;
         sqg_ecef_to_geodetic(e, &g);
         char t1[40], t2[40], t3[40];
         printf("%s %s %s\n", num(g.lat_deg, 10, t1), num(g.lon_deg, 10, t2), num(g.height_m, 4, t3));
