@@ -290,6 +290,10 @@ static void test_copy_csv(void) {
     CHECK(calc_sheet_load_csv(&t, buf) == 9 && !strcmp(t.text[2][1], "=A3*B2"));
     char tiny[10];
     CHECK(calc_sheet_save_csv(&s, 0, tiny, sizeof tiny) == n && strlen(tiny) == 9);
+    CHECK(calc_sheet_load_csv(&t, "\xEF\xBB\xBF" "42,7\n") == 2);
+    CHECK(t.kind[0][0] == CALC_CELL_NUMBER && !strcmp(t.text[0][0], "42"));
+    CHECK(calc_sheet_load_csv(&t, "\xEF\xBB\xBF" "\"x,y\",\"\xEF\xBB\xBF" "inside\"\n") == 2);
+    CHECK(!strcmp(t.text[0][0], "x,y") && !strcmp(t.text[0][1], "\xEF\xBB\xBF" "inside"));
     /* past H or row 50: loaded as far as it goes */
     CHECK(calc_sheet_load_csv(&s, "1,2,3,4,5,6,7,8,9\n") == -1 && s.kind[0][7] == CALC_CELL_NUMBER);
     char many[600] = "";

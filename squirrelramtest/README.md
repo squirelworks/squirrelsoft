@@ -28,6 +28,9 @@ The fixture's `spd:` line accepts 2 to 256 whitespace-separated hexadecimal
 bytes. If the fixture specifies `spd_bytes:`, it must match the number of bytes
 in that line.
 
+Unsupported options and missing option values exit with status 2 before
+running a fixture test or writing a report.
+
 ## Related
 
 - Soft harness (`memory-test`): `squirrelismbench/` (`docs/spd-cdc.md`, `docs/psram-live.md`)

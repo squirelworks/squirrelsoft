@@ -348,7 +348,7 @@ static void test_files(void) {
     size_t dn = fread(dx, 1, sizeof dx - 1, f);
     dx[dn] = 0;
     fclose(f);
-    CHECK(strstr(dx, "0\nLAYER\n2\nsurvey\n70\n1\n62\n-5\n") != NULL);
+    CHECK(strstr(dx, "0\nLAYER\n2\nsurvey\n70\n1\n62\n5\n") != NULL);
     CHECK(strstr(dx, "0\nPOLYLINE\n8\nsurvey\n66\n1\n10\n0\n20\n0\n30\n0\n70\n9\n") != NULL); /* the shape */
     CHECK(strstr(dx, "0\nPOLYLINE\n8\nDefault\n66\n1\n10\n0\n20\n0\n30\n0\n70\n64\n71\n4\n72\n2\n") != NULL); /* the mesh */
     CHECK(strstr(dx, "70\n64\n71\n26\n72\n36\n") != NULL); /* the cylinder, once: in its cell */
@@ -369,7 +369,7 @@ static void test_files(void) {
     const SqsCell *pole = sqs_find_cell(&back, "pole");
     CHECK(pole && same(pole->origin, P(5, 5, 0)) && pole->member_count == st.meshes - 1);
     const SqsLevel *sv = sqs_level(&back, sqs_level_id(&back, "survey"));
-    CHECK(sv && sv->frozen && sv->color == 0x0000ff);
+    CHECK(sv && sv->visible && sv->frozen && sv->color == 0x0000ff);
     const SqsElement *mesh = NULL;
     for (int i = 0; i < back.element_count; i++)
         if (back.elements[i].type == SQS_MESH && !sqs_in_cell(&back, back.elements[i].id)) mesh = &back.elements[i];

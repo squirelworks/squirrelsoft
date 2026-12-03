@@ -1,6 +1,7 @@
 /* SquirrelGames: patience card games on libs/sqgui. Original code. */
 #include "gamesgui.h"
 
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -130,10 +131,13 @@ int main(int argc, char **argv) {
                 return 2;
             }
         } else if (!strcmp(a, "--seed") && more) {
+            const char *value = argv[++i];
+            const char *number = value + strspn(value, " \t\n\r\v\f");
             char *end;
-            seed = strtoul(argv[++i], &end, 10);
-            if (end == argv[i] || *end || seed > 0xFFFFFFFFul) {
-                fprintf(stderr, "squirrelgames: --seed %s: a number from 0 to 4294967295\n", argv[i]);
+            errno = 0;
+            seed = strtoul(number, &end, 10);
+            if (*number == '-' || end == number || *end || errno == ERANGE || seed > UINT32_MAX) {
+                fprintf(stderr, "squirrelgames: --seed %s: a number from 0 to 4294967295\n", value);
                 return 2;
             }
         } else if ((!strcmp(a, "--do") || !strcmp(a, "--script")) && more) {

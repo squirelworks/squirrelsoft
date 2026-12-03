@@ -65,7 +65,8 @@ static void test_other_writers(void) {
     expect(st.shapes == 1 && st.plines == 2, "other: the closed R12 polyline, the 30-vertex one in two");
     expect(st.meshes == 1, "other: the six faces as one mesh");
     const SqsLevel *road = sqs_level(&d, sqs_level_id(&d, "road"));
-    expect(road && road->frozen && road->color == 0x00ff00, "other: road is frozen and green");
+    expect(road && road->frozen && !road->visible && road->color == 0x00ff00,
+           "other: road is off, frozen and green");
     expect(sqs_find_cell(&d, "fence_post") != NULL, "other: the space in a block name");
     for (int i = 0; i < d.element_count; i++) {
         const SqsElement *e = &d.elements[i];
@@ -110,6 +111,17 @@ int main(void) {
         if (strcmp(d.levels[i].name, "Survey") == 0) found_survey = 1;
     expect(found_survey, "Survey level");
 
+    static const struct {
+        const char *name;
+        int visible, frozen;
+    } states[] = {{"OnThawed", 1, 0}, {"OffThawed", 0, 0},
+                  {"OnFrozen", 1, 1}, {"OffFrozen", 0, 1}};
+    for (size_t i = 0; i < sizeof states / sizeof states[0]; i++) {
+        expect(sqs_add_level(&d, states[i].name, 0x00ff00) > 0, "add test layer");
+        expect(sqs_level_set(&d, states[i].name, states[i].visible, states[i].frozen) == 0,
+               "set test layer state");
+    }
+
     const char *out_dxf = "build/sqs_roundtrip.dxf";
     const char *out_sq = "build/sqs_from_dxf.sqdgn";
     expect(sqs_export_dxf(&d, out_dxf) == 0, "export");
@@ -121,6 +133,12 @@ int main(void) {
     expect(sqs_import_dxf(&d2, out_dxf, &st2) == 0, "re-import");
     expect(d2.element_count == d.element_count, "roundtrip size");
     expect(st2.lines == st.lines && st2.plines + st2.shapes == st.plines + st.shapes, "roundtrip lines and polylines");
+    for (size_t i = 0; i < sizeof states / sizeof states[0]; i++) {
+        const SqsLevel *layer = sqs_level(&d2, sqs_level_id(&d2, states[i].name));
+        expect(layer && layer->visible == states[i].visible && layer->frozen == states[i].frozen &&
+                   layer->color == 0x00ff00,
+               states[i].name);
+    }
 
     /* Fake DGN-ish binary */
     const char *fake = "build/fake.dgn";

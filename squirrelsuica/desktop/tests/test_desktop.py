@@ -219,5 +219,15 @@ check(csvf.returncode == 0 and Path(path).read_text(encoding="utf-8").startswith
       f"--csv-file exit {csvf.returncode} {err_text(csvf)}")
 Path(path).unlink()
 
+if sys.platform.startswith("linux") and Path("/dev/full").is_char_device():
+    args = ["--dump", str(FIX / "demo-suica.json"), "--stations", STATIONS]
+    bad_file = subprocess.run([EXE, "--csv-file", "/dev/full", *args], capture_output=True)
+    check(bad_file.returncode == 2 and "CSV write failed" in err_text(bad_file),
+          "buffered CSV file write failure must return an error")
+    with open("/dev/full", "wb") as full:
+        bad_stdout = subprocess.run([EXE, "--csv", *args], stdout=full, stderr=subprocess.PIPE)
+    check(bad_stdout.returncode == 2 and "CSV write failed" in err_text(bad_stdout),
+          "buffered CSV stdout write failure must return an error")
+
 print("squirrelsuica desktop:", "FAILED" if failures else "ok")
 sys.exit(1 if failures else 0)

@@ -35,14 +35,18 @@ static int start_recording(LiveRecorder *rec, LiveAudio *audio, const char *path
     return 0;
 }
 
-static void stop_recording(LiveRecorder *rec, LiveAudio *audio) {
-    if (!live_record_active(rec)) return;
+static int stop_recording(LiveRecorder *rec, LiveAudio *audio) {
+    if (!live_record_active(rec)) return 0;
     double secs = live_record_seconds(rec);
     size_t dropped = rec->dropped;
     char path[sizeof rec->path];
     snprintf(path, sizeof path, "%s", rec->path);
-    if (live_record_stop(rec, audio) != 0) fprintf(stderr, "error writing %s\n", path);
-    else printf("recorded %.2f s to %s%s\n", secs, path, dropped ? " (with gaps)" : "");
+    if (live_record_stop(rec, audio) != 0) {
+        fprintf(stderr, "error writing %s\n", path);
+        return -1;
+    }
+    printf("recorded %.2f s to %s%s\n", secs, path, dropped ? " (with gaps)" : "");
+    return 0;
 }
 
 /* Pull until one full frame is in, recording on the way; -1 if the source dried up */
@@ -89,10 +93,10 @@ int live_view_headless_run(LiveAudio *audio, LiveEngine *engine, const LiveViewO
         }
         sleep_ms(15);
     }
-    stop_recording(&rec, audio);
+    int record_rc = stop_recording(&rec, audio);
     live_audio_stop(audio);
     free(buf);
-    return frames > 0 ? 0 : -1;
+    return record_rc == 0 && frames > 0 ? 0 : -1;
 }
 
 int live_view_gui_snapshot(LiveAudio *audio, LiveEngine *engine, const LiveViewOptions *o) {
@@ -138,7 +142,7 @@ int live_view_gui_snapshot(LiveAudio *audio, LiveEngine *engine, const LiveViewO
     live_gui_frame(&g, &ui, engine);
     sqg_end(&ui);
     live_gui_free(&g);
-    stop_recording(&rec, audio);
+    int record_rc = stop_recording(&rec, audio);
     live_audio_stop(audio);
     int rc = sqg_write_ppm(&cv, o->snapshot);
     if (rc == 0)
@@ -146,5 +150,5 @@ int live_view_gui_snapshot(LiveAudio *audio, LiveEngine *engine, const LiveViewO
                engine->peak_hz, o->snapshot);
     free(buf);
     free(px);
-    return rc == 0 && frames > 0 ? 0 : -1;
+    return rc == 0 && record_rc == 0 && frames > 0 ? 0 : -1;
 }
