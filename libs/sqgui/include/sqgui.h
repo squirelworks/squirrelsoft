@@ -67,7 +67,7 @@ void sqg_blit(sqg_canvas *c, int x, int y, const uint32_t *src, int w, int h, in
 /* Copy src scaled to fill dst (nearest neighbour) */
 void sqg_blit_scaled(sqg_canvas *c, sqg_rect dst, const uint32_t *src, int w, int h, int stride);
 
-/* Text: ASCII 0x20-0x7E; other bytes draw as '?'. '\n' starts a new
+/* Text: ASCII 0x20-0x7E; other bytes draw as '?'. LF or CRLF starts a new
  * line. Returns the width drawn of the widest line. */
 int sqg_text(sqg_canvas *c, int x, int y, const char *s, uint32_t argb, int scale);
 int sqg_text_width(const char *s, int scale);

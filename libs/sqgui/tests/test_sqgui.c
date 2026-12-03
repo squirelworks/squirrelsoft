@@ -112,6 +112,13 @@ static void test_text(void)
     CHECK(sqg_text_width("abc", 2) == 36);
     CHECK(sqg_text_width("ab\nabcd", 1) == 24);
     CHECK(sqg_text_height("ab\nabcd", 2) == 36);
+    CHECK(sqg_text_width("abcd\r\nb", 1) == 24);
+    CHECK(sqg_text_height("abcd\r\nb", 2) == 36);
+    clear(0);
+    CHECK(sqg_text(&cv, 0, 0, "abcd\nb", w, 1) == 24);
+    uint32_t lf = sqg_hash(&cv);
+    clear(0);
+    CHECK(sqg_text(&cv, 0, 0, "abcd\r\nb", w, 1) == 24 && sqg_hash(&cv) == lf);
     CHECK(sqg_text_width("\xc3\xa9t\xc3\xa9", 1) == 18);   /* one cell per UTF-8 character */
     clear(0xFF000000u);
     CHECK(sqg_text(&cv, 0, 0, "I", w, 1) == 6);
@@ -397,6 +404,17 @@ static void test_textbox_and_rows(void)
     int lines = sqg_textbox(&ui, sqg_rect_make(0, 0, 4 + 6 + 10 * 6, 60), "0123456789abcdef\nxy");
     frame_end();
     CHECK(lines == 3);                                      /* 10 columns: wrap, then a newline */
+    sqg_rect box = sqg_rect_make(0, 0, 4 + 6 + 10 * 6, 60);
+    clear(0);
+    frame_begin();
+    CHECK(sqg_textbox(&ui, box, "0123456789\nxy") == 2);
+    frame_end();
+    uint32_t lf = sqg_hash(&cv);
+    clear(0);
+    frame_begin();
+    CHECK(sqg_textbox(&ui, box, "0123456789\r\nxy") == 2);
+    frame_end();
+    CHECK(sqg_hash(&cv) == lf);
     sqg_row row = sqg_row_begin(sqg_rect_make(0, 0, 100, 20), 4);
     sqg_rect a = sqg_row_take(&row, 30), b = sqg_row_take(&row, 30), c = sqg_row_take(&row, 0);
     CHECK(a.x == 0 && b.x == 34 && c.x == 68 && c.w == 32);

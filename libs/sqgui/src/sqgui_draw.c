@@ -215,6 +215,8 @@ int sqg_text(sqg_canvas *c, int x, int y, const char *s, uint32_t argb, int scal
         scale = 1;
     int cx = x, widest = 0;
     for (const unsigned char *p = (const unsigned char *)s; *p; p++) {
+        if (*p == '\r' && p[1] == '\n')
+            continue;
         if (*p == '\n') {
             if (cx - x > widest)
                 widest = cx - x;
@@ -242,6 +244,8 @@ int sqg_text_width(const char *s, int scale)
         scale = 1;
     int n = 0, widest = 0;
     for (const unsigned char *p = (const unsigned char *)s; *p; p++) {
+        if (*p == '\r' && p[1] == '\n')
+            continue;
         if (*p == '\n') {
             if (n > widest)
                 widest = n;
