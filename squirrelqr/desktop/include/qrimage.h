@@ -26,6 +26,11 @@ void qr_image_free(QrImage *img);
 
 /* PNG reader (qrpng.c), used by qr_image_decode. */
 int qr_png_decode(const uint8_t *buf, size_t len, QrImage *img, char *err, size_t errlen);
+/* PNG allocation preflight. Raster size includes each row's filter byte.
+ * Returns zero when the dimensions or inflated buffer exceed the limit. */
+size_t qr_png_raster_bytes(uint32_t w, uint32_t h, unsigned bits_per_pixel, int interlaced);
+/* Check that appending another IDAT chunk respects the compressed buffer limit. */
+int qr_png_idat_fits(size_t accumulated, size_t next);
 /* zlib stream (RFC 1950/1951) into out. Returns 0 and the length, or -1. */
 int qr_inflate_zlib(const uint8_t *in, size_t len, uint8_t *out, size_t cap, size_t *olen);
 
