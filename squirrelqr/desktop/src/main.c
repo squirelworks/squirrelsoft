@@ -84,13 +84,19 @@ static void report(const Opts *o, const char *source, const SqqrResult *res, int
     if (!text) return;
     const char *cs = qr_payload_text(res->data, res->len, res->eci, res->has_kanji, text, cap);
     if (!o->json) {
-        fputs(text, stdout);
+        qr_write_display_text(stdout, text);
         putchar('\n');
         if (o->details) {
             static SqqrContent ct;
             sqqr_content_parse(text, &ct);
             printf("  [%s]\n", sqqr_content_type_name(ct.type));
-            for (int i = 0; i < ct.nfields; i++) printf("  %s: %s\n", ct.field[i].label, ct.field[i].value);
+            for (int i = 0; i < ct.nfields; i++) {
+                fputs("  ", stdout);
+                qr_write_display_text(stdout, ct.field[i].label);
+                fputs(": ", stdout);
+                qr_write_display_text(stdout, ct.field[i].value);
+                putchar('\n');
+            }
         }
         free(text);
         return;
