@@ -45,4 +45,8 @@ enum { SQC_CMD_OK = 0, SQC_CMD_ERROR = -1, SQC_CMD_QUIT = 1 };
  * returns SQC_CMD_OK, SQC_CMD_ERROR or SQC_CMD_QUIT. */
 int sqc_exec(SqcSession *s, const char *line, char *out, size_t cap);
 
+/* Execute PLOT with arguments already separated by the caller. */
+int sqc_plot_command(const SqcDrawing *d, const char *path, int argc,
+                     char *const *argv, char *out, size_t cap);
+
 #endif
