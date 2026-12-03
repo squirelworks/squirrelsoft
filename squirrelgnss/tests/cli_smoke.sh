@@ -69,6 +69,14 @@ out=$($G ntrip-synth) || fail "ntrip-synth exit: $out"
 echo "$out" | grep -q "^ntrip-synth ok status=200" || fail "ntrip-synth: $out"
 echo "$out" | grep -q "rtcm_frames=1 msg=1077 station=2001" || fail "ntrip-synth rtcm: $out"
 $G ntrip >/dev/null 2>&1; [ $? -eq 2 ] || fail "ntrip without HOST:PORT should exit 2"
+for obsolete in --user --pass; do
+    out=$($G ntrip 127.0.0.1:1 "$obsolete" ignored 2>&1)
+    [ $? -eq 2 ] || fail "obsolete credential flag should exit 2"
+    echo "$out" | grep -q 'use --credentials-stdin' || fail "obsolete credential migration message"
+done
+out=$($G ntrip 127.0.0.1:1 --credentials-stdin </dev/null 2>&1)
+[ $? -eq 2 ] || fail "authenticated plaintext ntrip should exit 2"
+echo "$out" | grep -q 'requires verified TLS' || fail "ntrip TLS preflight message"
 $G help | grep -q ntrip-synth || fail "help mentions ntrip-synth"
 # Offline RTCM3 skeleton: synthetic MSM + station ARP frames only.
 out=$($G rtcm-synth) || fail "rtcm-synth exit: $out"
