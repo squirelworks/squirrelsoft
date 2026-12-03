@@ -420,6 +420,20 @@ static void test_csv(void) {
     if (!buf) return;
     CHECK(strstr(buf, ",idm,pmm,") && strstr(buf, "abababababababab"));
     free(buf);
+
+    rows[0].station_name = "=Platform";
+    rows[1].station_name = " \xef\xbc\x8bPlatform, \"West\"";
+    card.history[0].fare_yen = -168;
+    out = fopen(path, "wb");
+    CHECK(out != NULL);
+    if (!out) return;
+    CHECK(sqs_csv_write(out, &card, rows, 2, &opts) == 0);
+    CHECK(fclose(out) == 0);
+    buf = slurp_tmp(path);
+    CHECK(buf != NULL);
+    if (!buf) return;
+    CHECK(strstr(buf, ",-168,2480,\"'=Platform\",\"' \xef\xbc\x8bPlatform, \"\"West\"\"\","));
+    free(buf);
     remove(path);
 }
 

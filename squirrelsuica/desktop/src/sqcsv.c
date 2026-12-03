@@ -25,9 +25,9 @@ static const char *station_name(const SqfStation *stations, size_t n, const SqfH
 }
 
 /* RFC 4180-ish: quote when needed; double internal quotes. */
-static int csv_field(FILE *f, const char *s) {
+static int csv_field_prefixed(FILE *f, const char *s, int text_prefix) {
     if (!s) s = "";
-    int need = 0;
+    int need = text_prefix;
     for (const unsigned char *p = (const unsigned char *)s; *p; p++) {
         if (*p == '"' || *p == ',' || *p == '\n' || *p == '\r') {
             need = 1;
@@ -36,6 +36,7 @@ static int csv_field(FILE *f, const char *s) {
     }
     if (!need) return fputs(s, f) >= 0 ? 0 : -1;
     if (fputc('"', f) == EOF) return -1;
+    if (text_prefix && fputc('\'', f) == EOF) return -1;
     for (const unsigned char *p = (const unsigned char *)s; *p; p++) {
         if (*p == '"') {
             if (fputs("\"\"", f) < 0) return -1;
@@ -44,6 +45,21 @@ static int csv_field(FILE *f, const char *s) {
         }
     }
     return fputc('"', f) == EOF ? -1 : 0;
+}
+
+static int csv_field(FILE *f, const char *s) { return csv_field_prefixed(f, s, 0); }
+
+/* Quote and explicitly mark custom station text that spreadsheets may evaluate. */
+static int csv_station(FILE *f, const char *name, const char *code) {
+    if (!name) return csv_field(f, code);
+    const char *p = name;
+    while (*p == ' ' || strncmp(p, "\xe3\x80\x80", 3) == 0)
+        p += *p == ' ' ? 1 : 3;
+    /* Some spreadsheet locales treat full-width punctuation equivalently. */
+    int full_width = strncmp(p, "\xef\xbc", 2) == 0 &&
+                     memchr("\x8b\x8d\x9d\xa0", (unsigned char)p[2], 4) != NULL;
+    int text_prefix = full_width || (*p && strchr("=+-@\t\r\n", *p) != NULL);
+    return csv_field_prefixed(f, name, text_prefix);
 }
 
 static int csv_sep(FILE *f) { return fputc(',', f) == EOF ? -1 : 0; }
@@ -91,8 +107,8 @@ static int emit_row(FILE *f, const SqsCard *card, const SqfHistory *h, const Sqf
     if (csv_sep(f) || csv_field(f, h ? sqf_kind_name(h->kind) : "")) return -1;
     if (csv_sep(f) || csv_field(f, fare)) return -1;
     if (csv_sep(f) || csv_field(f, bal)) return -1;
-    if (csv_sep(f) || csv_field(f, ens ? ens : (enc[0] ? enc : ""))) return -1;
-    if (csv_sep(f) || csv_field(f, exs ? exs : (exc[0] ? exc : ""))) return -1;
+    if (csv_sep(f) || csv_station(f, ens, enc)) return -1;
+    if (csv_sep(f) || csv_station(f, exs, exc)) return -1;
     if (csv_sep(f) || csv_field(f, enc)) return -1;
     if (csv_sep(f) || csv_field(f, exc)) return -1;
     if (csv_sep(f) || csv_field(f, label ? label : "")) return -1;
