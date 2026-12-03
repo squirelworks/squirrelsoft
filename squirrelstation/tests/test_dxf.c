@@ -84,6 +84,34 @@ static void test_other_writers(void) {
     remove(path);
 }
 
+static void test_large_face_run(int face_count, int share_vertices) {
+    const char *path = "build/sqs_face_run.dxf";
+    FILE *f = fopen(path, "w");
+    expect(f != NULL, "open face run fixture");
+    if (!f) return;
+    fprintf(f, "0\nSECTION\n2\nENTITIES\n");
+    for (int k = 0; k < face_count; k++) {
+        int x = share_vertices ? 0 : 2 * k;
+        fprintf(f, "0\n3DFACE\n8\nrun\n");
+        for (int j = 0; j < 4; j++)
+            fprintf(f, "1%d\n%d\n2%d\n%d\n", j, x + (j == 1 || j == 2), j, j >= 2);
+    }
+    fprintf(f, "0\nENDSEC\n0\nEOF\n");
+    expect(fclose(f) == 0, "write face run fixture");
+
+    static SqsDesign d;
+    sqs_design_init(&d, "face run");
+    SqsDxfStats st;
+    expect(sqs_import_dxf(&d, path, &st) == 0, "import face run");
+    int imported = 0;
+    for (int i = 0; i < d.element_count; i++)
+        if (d.elements[i].type == SQS_MESH) imported += d.elements[i].nfaces;
+    expect(imported == face_count && st.skipped == 0,
+           share_vertices ? "all faces survive the face count boundary" :
+                            "all faces survive the distinct vertex boundary");
+    remove(path);
+}
+
 int main(void) {
     const char *dxf = "samples/microstation_bridge.dxf";
     /* allow running from build/ or repo root */
@@ -153,6 +181,8 @@ int main(void) {
     remove(fake);
 
     test_other_writers();
+    test_large_face_run(260, 1);
+    test_large_face_run(65, 0);
     if (failures) {
         fprintf(stderr, "%d dxf failure(s)\n", failures);
         return 1;
