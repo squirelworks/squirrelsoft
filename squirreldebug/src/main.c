@@ -41,12 +41,14 @@ static Link link_;
 static DbgGui gui;
 static long wait_ms = 5000;
 static unsigned long out_seen;
+static DbgDisplay console_display;
 
 static void print_output(void) {
     if (dbg.out_total == out_seen) return;
     unsigned long fresh = dbg.out_total - out_seen;
     size_t n = fresh < dbg.nout ? (size_t)fresh : dbg.nout;
-    dbg_display_text(stdout, dbg.out + dbg.nout - n, n);
+    if (fresh > n) dbg_display_finish(stdout, &console_display);
+    dbg_display_feed(stdout, &console_display, dbg.out + dbg.nout - n, n);
     out_seen = dbg.out_total;
 }
 
@@ -246,6 +248,8 @@ int main(int argc, char **argv) {
         } else
             rc = dbg_gui_run(&gui, frames);
     }
+
+    dbg_display_finish(stdout, &console_display);
 
     /* leave the target as it should be: a QEMU started here ends; another runs on */
     if (dbg.state != DBG_OFF) {

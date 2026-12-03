@@ -495,6 +495,25 @@ static void test_display_text(void) {
     fclose(out);
 }
 
+static void test_display_split_output(void) {
+    const char expected[] = "status \xe6\xb8\xac\n" "\\xE6\n" "\\xF0\\x9F";
+    FILE *out = tmpfile();
+    CHECK(out != NULL);
+    if (!out) return;
+    DbgDisplay display = {0};
+    dbg_display_feed(out, &display, "status \xe6", 8);
+    dbg_display_feed(out, &display, "\xb8", 1);
+    dbg_display_feed(out, &display, "\xac\r", 2);
+    dbg_display_feed(out, &display, "\n\xe6", 2);
+    dbg_display_feed(out, &display, "\n\xf0\x9f", 3);
+    dbg_display_finish(out, &display);
+    rewind(out);
+    char got[sizeof expected];
+    size_t len = fread(got, 1, sizeof got, out);
+    CHECK(len == sizeof expected - 1 && memcmp(got, expected, len) == 0);
+    fclose(out);
+}
+
 int main(int argc, char **argv) {
     const char *build = argc > 1 ? argv[1] : ".";
     test_rsp();
@@ -502,6 +521,7 @@ int main(int argc, char **argv) {
     test_dbg();
     test_gui(build);
     test_display_text();
+    test_display_split_output();
     printf("test_debug: %d checks, %d failed\n", checks, failures);
     return failures ? 1 : 0;
 }
