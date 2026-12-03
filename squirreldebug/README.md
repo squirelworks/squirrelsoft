@@ -85,6 +85,9 @@ for CS's base plus the instruction pointer), symbols, `SEG:OFF` (SEG × 16
 are decimal. After `continue`, `next` and `until`, the command line waits
 up to `--wait` milliseconds (5000) for the target to stop.
 
+Command-line target output preserves UTF-8 text, tabs, and line breaks. Other
+control bytes appear as visible `\xNN` escapes.
+
 ## Tests
 
 `make test` runs the protocol's framing, escapes and run lengths; 204
