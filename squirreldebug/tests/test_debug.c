@@ -1,6 +1,7 @@
 /* SquirrelDebug: the packets, the disassembler, the debugger against the
  * practice machine, and the window driven off screen. Usage: test_debug
  * BUILD_DIR (writes BUILD_DIR/debug.ppm) */
+#include "dbg_display.h"
 #include "dbggui.h"
 #include "rsp.h"
 #include "stub.h"
@@ -480,12 +481,27 @@ static void test_gui(const char *build) {
     CHECK(d.state == DBG_OFF);
 }
 
+static void test_display_text(void) {
+    const char input[] = "line\t\xe6\xb8\xac\r\n" "\x00\x1b\x7f\xc2\x85\r\xef";
+    const char expected[] = "line\t\xe6\xb8\xac\n" "\\x00\\x1B\\x7F\\xC2\\x85\\x0D\\xEF";
+    FILE *out = tmpfile();
+    CHECK(out != NULL);
+    if (!out) return;
+    dbg_display_text(out, input, sizeof input - 1);
+    rewind(out);
+    char got[sizeof expected];
+    size_t len = fread(got, 1, sizeof got, out);
+    CHECK(len == sizeof expected - 1 && memcmp(got, expected, len) == 0);
+    fclose(out);
+}
+
 int main(int argc, char **argv) {
     const char *build = argc > 1 ? argv[1] : ".";
     test_rsp();
     test_x86();
     test_dbg();
     test_gui(build);
+    test_display_text();
     printf("test_debug: %d checks, %d failed\n", checks, failures);
     return failures ? 1 : 0;
 }

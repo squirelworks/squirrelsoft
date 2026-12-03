@@ -1,6 +1,7 @@
 /* SquirrelDebug: a debugger for Squirrel OS/2 (and other i386 code) over
  * QEMU's gdbstub or a serial line. Original code. */
 #define _POSIX_C_SOURCE 200809L
+#include "dbg_display.h"
 #include "dbggui.h"
 #include "link.h"
 #include "stub.h"
@@ -45,8 +46,13 @@ static void print_output(void) {
     if (dbg.out_total == out_seen) return;
     unsigned long fresh = dbg.out_total - out_seen;
     size_t n = fresh < dbg.nout ? (size_t)fresh : dbg.nout;
-    fwrite(dbg.out + dbg.nout - n, 1, n, stdout);
+    dbg_display_text(stdout, dbg.out + dbg.nout - n, n);
     out_seen = dbg.out_total;
+}
+
+static void print_reply(FILE *out, const char *text) {
+    dbg_display_text(out, text, strlen(text));
+    fputc('\n', out);
 }
 
 static int word_is(const char *line, const char *w) {
@@ -60,10 +66,11 @@ static int run_command(const char *where, const char *cmd) {
     int rc = dbg_command(&dbg, cmd, out, sizeof out);
     print_output();
     if (rc) {
-        fprintf(stderr, "squirreldebug: %s%s: %s\n", where, cmd, out);
+        fprintf(stderr, "squirreldebug: %s%s: ", where, cmd);
+        print_reply(stderr, out);
         return -1;
     }
-    if (out[0]) printf("%s\n", out);
+    if (out[0]) print_reply(stdout, out);
     if (dbg.state == DBG_RUNNING && (word_is(cmd, "continue") || word_is(cmd, "c") || word_is(cmd, "next") ||
                                      word_is(cmd, "n") || word_is(cmd, "until") || word_is(cmd, "go"))) {
         dbg_wait(&dbg, wait_ms);
@@ -196,7 +203,8 @@ int main(int argc, char **argv) {
     }
     dbg.bits_forced = mode;
     if (dbg_attach(&dbg)) {
-        fprintf(stderr, "squirreldebug: %s: %s\n", what, dbg.err);
+        fprintf(stderr, "squirreldebug: %s: ", what);
+        print_reply(stderr, dbg.err);
         link_close(&link_);
         return 1;
     }
