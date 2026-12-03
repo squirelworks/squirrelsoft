@@ -37,12 +37,10 @@ int sqm_solve(const SqmProgram *p, double *values, int slot, double lo, double h
             a = b = c;
             break;
         }
-        if (!isfinite(fc)) { /* a pole or a gap: plain bisection from here */
-            fc = NAN;
-        }
-        if (isnan(fc) || ((fc < 0) == (fa < 0))) {
+        if (!isfinite(fc)) return -1;
+        if ((fc < 0) == (fa < 0)) {
             a = c;
-            if (!isnan(fc)) fa = fc;
+            fa = fc;
             if (side == -1) fb /= 2;
             side = -1;
         } else {
