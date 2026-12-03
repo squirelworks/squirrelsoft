@@ -92,7 +92,8 @@ also tried at 2x.
 PNG files are read by SquirrelQR's own decoder (no libpng or zlib): every
 colour type and bit depth, interlaced files, and transparency, which is
 composited over white so a code saved on a transparent background reads like
-it does on a page.
+it does on a page. Compressed image data and inflated scanlines each have a
+128 MiB limit, in addition to the dimensions and pixel count limits.
 
 **Wayland:** when `WAYLAND_DISPLAY` is set, `--select` / `--screen` use the
 xdg-desktop-portal Screenshot API (GNOME and other portal compositors). On X11

@@ -243,7 +243,36 @@ typedef struct {
     unsigned key[3];
 } Png;
 
-static size_t row_bytes(const Png *p, uint32_t w) { return ((size_t)w * p->channels * p->depth + 7) / 8; }
+static const uint8_t X0[7] = {0, 4, 0, 2, 0, 1, 0}, Y0[7] = {0, 0, 4, 0, 2, 0, 1};
+static const uint8_t DX[7] = {8, 8, 4, 4, 2, 2, 1}, DY[7] = {8, 8, 8, 4, 4, 2, 2};
+
+#define PNG_MAX_BUFFER (128u * 1024u * 1024u)
+
+static size_t row_bytes(uint32_t w, unsigned bits) { return ((size_t)w * bits + 7) / 8; }
+
+static uint32_t pass_extent(uint32_t extent, unsigned offset, unsigned step) {
+    return extent > offset ? (extent - offset + step - 1) / step : 0;
+}
+
+size_t qr_png_raster_bytes(uint32_t w, uint32_t h, unsigned bits, int interlaced) {
+    if (!w || !h || w > QR_IMAGE_MAX_SIDE || h > QR_IMAGE_MAX_SIDE ||
+        (uint64_t)w * h > QR_IMAGE_MAX_PIXELS || !bits || bits > 64)
+        return 0;
+    size_t raw = 0;
+    for (int k = 0; k < (interlaced ? 7 : 1); k++) {
+        uint32_t pw = interlaced ? pass_extent(w, X0[k], DX[k]) : w;
+        uint32_t ph = interlaced ? pass_extent(h, Y0[k], DY[k]) : h;
+        if (!pw || !ph) continue;
+        size_t stride = row_bytes(pw, bits) + 1;
+        if (ph > (PNG_MAX_BUFFER - raw) / stride) return 0;
+        raw += stride * ph;
+    }
+    return raw;
+}
+
+int qr_png_idat_fits(size_t accumulated, size_t next) {
+    return accumulated <= PNG_MAX_BUFFER && next <= PNG_MAX_BUFFER - accumulated;
+}
 
 static int paeth(int a, int b, int c) {
     int pp = a + b - c, pa = abs(pp - a), pb = abs(pp - b), pc = abs(pp - c);
@@ -317,7 +346,8 @@ int qr_png_decode(const uint8_t *buf, size_t len, QrImage *img, char *err, size_
     memset(&p, 0, sizeof p);
     if (len < 8 + 25 || memcmp(buf, "\x89PNG\r\n\x1a\n", 8)) return fail(err, n, "not a PNG file");
     /* Gather IDAT data; check the header first. */
-    size_t pos = 8, zlen = 0;
+    size_t pos = 8, zlen = 0, raw = 0;
+    unsigned bits = 0;
     uint8_t *z = NULL;
     int seen_hdr = 0, seen_end = 0;
     while (pos + 12 <= len) {
@@ -344,7 +374,11 @@ int qr_png_decode(const uint8_t *buf, size_t len, QrImage *img, char *err, size_
                 return fail(err, n, "unsupported image size %lux%lu", (unsigned long)p.w, (unsigned long)p.h);
             }
             p.channels = CHANNELS[p.ctype];
-            p.bpp = (p.channels * p.depth + 7) / 8;
+            bits = (unsigned)(p.channels * p.depth);
+            p.bpp = (int)((bits + 7) / 8);
+            raw = qr_png_raster_bytes(p.w, p.h, bits, p.interlace);
+            if (!raw)
+                return fail(err, n, "PNG scanlines exceed the 128 MiB decoder limit");
             seen_hdr = 1;
         } else if (!memcmp(type, "PLTE", 4)) {
             if (clen % 3 || clen > 768) break;
@@ -361,14 +395,20 @@ int qr_png_decode(const uint8_t *buf, size_t len, QrImage *img, char *err, size_
                 for (int i = 0; i < (p.ctype == 2 ? 3 : 1); i++) p.key[i] = (unsigned)d[2 * i] << 8 | d[2 * i + 1];
             }
         } else if (!memcmp(type, "IDAT", 4)) {
-            uint8_t *nz = realloc(z, zlen + clen + 1);
-            if (!nz) {
+            if (!qr_png_idat_fits(zlen, clen)) {
                 free(z);
-                return fail(err, n, "out of memory");
+                return fail(err, n, "PNG compressed data exceeds the 128 MiB decoder limit");
             }
-            z = nz;
-            memcpy(z + zlen, d, clen);
-            zlen += clen;
+            if (clen) {
+                uint8_t *nz = realloc(z, zlen + clen);
+                if (!nz) {
+                    free(z);
+                    return fail(err, n, "out of memory");
+                }
+                z = nz;
+                memcpy(z + zlen, d, clen);
+                zlen += clen;
+            }
         } else if (!memcmp(type, "IEND", 4)) {
             seen_end = 1;
             break;
@@ -384,18 +424,7 @@ int qr_png_decode(const uint8_t *buf, size_t len, QrImage *img, char *err, size_
     }
     (void)seen_end; /* a missing IEND is tolerated when the image data is complete */
 
-    /* Raw size: one filter byte per row of each pass. */
-    static const uint8_t X0[7] = {0, 4, 0, 2, 0, 1, 0}, Y0[7] = {0, 0, 4, 0, 2, 0, 1};
-    static const uint8_t DX[7] = {8, 8, 4, 4, 2, 2, 1}, DY[7] = {8, 8, 8, 4, 4, 2, 2};
-    int passes = p.interlace ? 7 : 1;
-    uint32_t pw[7], ph[7];
-    size_t raw = 0;
-    for (int k = 0; k < passes; k++) {
-        pw[k] = p.interlace ? (p.w - X0[k] + DX[k] - 1) / DX[k] * (p.w > X0[k]) : p.w;
-        ph[k] = p.interlace ? (p.h - Y0[k] + DY[k] - 1) / DY[k] * (p.h > Y0[k]) : p.h;
-        if (pw[k] && ph[k]) raw += (row_bytes(&p, pw[k]) + 1) * ph[k];
-    }
-    uint8_t *d = malloc(raw ? raw : 1);
+    uint8_t *d = malloc(raw);
     size_t got = 0;
     if (!d) {
         free(z);
@@ -415,23 +444,25 @@ int qr_png_decode(const uint8_t *buf, size_t len, QrImage *img, char *err, size_
     img->w = (int)p.w;
     img->h = (int)p.h;
     uint8_t *sub = d;
-    for (int k = 0; k < passes; k++) {
-        if (!pw[k] || !ph[k]) continue;
-        size_t rb = row_bytes(&p, pw[k]);
-        if (unfilter(sub, ph[k], rb, p.bpp)) {
+    for (int k = 0; k < (p.interlace ? 7 : 1); k++) {
+        uint32_t pw = p.interlace ? pass_extent(p.w, X0[k], DX[k]) : p.w;
+        uint32_t ph = p.interlace ? pass_extent(p.h, Y0[k], DY[k]) : p.h;
+        if (!pw || !ph) continue;
+        size_t rb = row_bytes(pw, bits);
+        if (unfilter(sub, ph, rb, p.bpp)) {
             free(d);
             qr_image_free(img);
             return fail(err, n, "damaged PNG image data (bad filter)");
         }
-        for (uint32_t y = 0; y < ph[k]; y++) {
+        for (uint32_t y = 0; y < ph; y++) {
             const uint8_t *row = sub + y * (rb + 1) + 1;
             uint32_t oy = p.interlace ? Y0[k] + y * DY[k] : y;
-            for (uint32_t x = 0; x < pw[k]; x++) {
+            for (uint32_t x = 0; x < pw; x++) {
                 uint32_t ox = p.interlace ? X0[k] + x * DX[k] : x;
                 img->gray[(size_t)oy * p.w + ox] = pixel(&p, row, x);
             }
         }
-        sub += (rb + 1) * ph[k];
+        sub += (rb + 1) * ph;
     }
     free(d);
     return 0;

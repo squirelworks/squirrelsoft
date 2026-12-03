@@ -202,7 +202,24 @@ static void write_as(const char *path, const QrImage *im, const char *fmt) {
     fclose(f);
 }
 
+static void test_png_limits(void) {
+    const size_t budget = 128u * 1024u * 1024u;
+    CHECK(qr_png_raster_bytes(9, 2, 1, 0) == 6, "packed rows count filter bytes");
+    CHECK(qr_png_raster_bytes(2, 2, 8, 1) == 7, "Adam7 counts only populated passes");
+    CHECK(qr_png_raster_bytes(7680, 4320, 32, 0) == ((size_t)7680 * 4 + 1) * 4320,
+          "8K 8-bit RGBA fits the raster budget");
+    CHECK(qr_png_raster_bytes(5461, 8192, 24, 0) == budget, "accept the exact raster budget");
+    CHECK(qr_png_raster_bytes(5462, 8192, 24, 0) == 0, "reject a raster over budget");
+    CHECK(qr_png_raster_bytes(QR_IMAGE_MAX_SIDE + 1, 1, 8, 0) == 0, "preserve the side limit");
+    CHECK(qr_png_raster_bytes(8193, 8192, 1, 0) == 0, "preserve the pixel limit");
+    CHECK(qr_png_idat_fits(budget - 1, 1), "accept the exact compressed budget");
+    CHECK(!qr_png_idat_fits(budget, 1), "reject a compressed append over budget");
+    CHECK(!qr_png_idat_fits(SIZE_MAX, 0) && !qr_png_idat_fits(1, SIZE_MAX),
+          "compressed accounting safely rejects unrepresentable sizes");
+}
+
 static void test_formats(const char *dir) {
+    test_png_limits();
     static const char *fmts[] = {"P5", "P5-16", "P2", "P6", "P3", "P4", "P1", "bmp24", "bmp32", "bmp8", "bmp1", "bmp16"};
     for (int i = 0; i < nsyms && i < 12; i++) { /* versions 1..10, one format each, then wrap */
         const Symbol *s = &syms[(i * 5) % nsyms];
