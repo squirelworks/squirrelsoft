@@ -34,6 +34,17 @@ echo "$out" | grep -q "score 15  moves 1" || fail "score and moves: $out"
 out=$($P --freecell --seed 7 --do "move t8 c1" --do "move t7 c2" --show) || fail "FreeCell"
 echo "$out" | grep -q "C: 7D JD -- --" || fail "the cells: $out"
 
+# Every game selector overrides the previous one.
+out=$($P --mines small --freecell --seed 7 --do "move t8 c1" --show) || fail "FreeCell after Mines"
+echo "$out" | grep -q "^FreeCell  seed 7" || fail "last selector was FreeCell: $out"
+echo "$out" | grep -q "C: 7D -- -- --" || fail "mixed selectors sent the move to the wrong game: $out"
+out=$($P --hearts --klondike3 --show) || fail "Klondike draw 3 after Hearts"
+echo "$out" | grep -q "^Klondike, draw 3" || fail "last selector was Klondike draw 3: $out"
+out=$($P --tiles cross --klondike --show) || fail "Klondike after Tiles"
+echo "$out" | grep -q "^Klondike, draw 1" || fail "last selector was Klondike: $out"
+out=$($P --freecell --mines small --show) || fail "Mines after FreeCell"
+echo "$out" | grep -q "^Mines " || fail "last selector was Mines: $out"
+
 # errors: exit 1 with why, and where in a script
 err=$($P --seed 42 --do "move t1 f1" 2>&1); [ $? -eq 1 ] || fail "a move the rules refuse should exit 1"
 echo "$err" | grep -q "move t1 f1: the rules do not allow that move" || fail "refused move message: $err"
