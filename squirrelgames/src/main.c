@@ -66,11 +66,35 @@ static int run_script(const char *path) {
         fprintf(stderr, "squirrelgames: cannot read %s\n", path);
         return -1;
     }
-    char line[512], where[300];
+    enum { MAX_SCRIPT_LINE = 511 };
+    char line[MAX_SCRIPT_LINE + 2], where[300]; /* room for CR and the terminator */
     int no = 0, rc = 0;
-    while (fgets(line, sizeof line, f)) {
+    for (;;) {
+        size_t length = 0;
+        int ch, last = 0, first = 0, nul = 0;
+        while ((ch = fgetc(f)) != EOF && ch != '\n') {
+            if (length < sizeof line) {
+                line[length++] = (char)ch;
+            }
+            if (!first && ch != ' ' && ch != '\t' && ch != '\r')
+                first = ch;
+            nul |= ch == 0;
+            last = ch;
+        }
+        if (ch == EOF && (length == 0 || ferror(f)))
+            break;
         no++;
-        line[strcspn(line, "\r\n")] = 0;
+        if (first == '#' || (!first && !nul))
+            continue;
+        if (length < sizeof line && last == '\r')
+            length--;
+        if (length > MAX_SCRIPT_LINE || nul) {
+            fprintf(stderr, "squirrelgames: %.200s:%d: %s\n", path, no,
+                    nul ? "NUL byte in script command" : "script line too long");
+            rc = -1;
+            break;
+        }
+        line[length] = 0;
         const char *p = line + strspn(line, " \t");
         if (!*p || *p == '#') continue;
         snprintf(where, sizeof where, "%.200s:%d: ", path, no);
@@ -78,6 +102,10 @@ static int run_script(const char *path) {
             rc = -1;
             break;
         }
+    }
+    if (ferror(f) && rc == 0) {
+        fprintf(stderr, "squirrelgames: cannot finish reading %s\n", path);
+        rc = -1;
     }
     fclose(f);
     return rc;
