@@ -432,8 +432,7 @@ Java_works_squirrel_gnss_SqGnss_nativeNtripDial(JNIEnv *env, jclass cls, jstring
         sqnt_client_close(&cli);
         goto done;
     }
-    /* Drain until body has some RTCM or EOF / capacity. Cap pumps so a silent
-     * caster cannot hang the UI thread forever. */
+    /* Wait for the first correction bytes within the TCP response deadline. */
     for (int i = 0; i < 64; i++) {
         if (cli.parser.header_done && cli.parser.body_len > 0) break;
         int pr = sqnt_client_pump(&cli);

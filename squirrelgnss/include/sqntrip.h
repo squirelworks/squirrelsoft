@@ -100,13 +100,15 @@ int sqnt_parse_sourcetable(const char *text, size_t len, SqntSourcetable *out);
 
 /* ---- transport I/O (injectable) ---- */
 
+#define SQNT_READ_TIMEOUT (-2L)
+
 /* Byte stream used by the NTRIP client. Tests inject synthetic caster
  * bytes; desktop/Android open a TCP socket and wrap it. */
 typedef struct SqntIo {
     void *ctx;
     /* Write n bytes. Return n on success, or <0 on error. */
     long (*write)(void *ctx, const void *buf, size_t n);
-    /* Read up to cap. Return >0 bytes, 0 on EOF, or <0 on error. */
+    /* Return >0 bytes, 0 on EOF, SQNT_READ_TIMEOUT on deadline, or -1 on error. */
     long (*read)(void *ctx, void *buf, size_t cap);
     /* Optional; may be NULL. */
     void (*close)(void *ctx);
@@ -153,10 +155,13 @@ void sqnt_client_close(SqntClient *c);
 /* ---- live TCP (TLS flag reserved) ---- */
 
 #define SQNT_TCP_CLOSED ((intptr_t)-1)
+#define SQNT_RESPONSE_TIMEOUT_MS 10000
 
 typedef struct {
     intptr_t sock; /* OS socket handle, or SQNT_TCP_CLOSED */
     int use_tls;   /* requested; handshake fails if TLS unsupported */
+    int response_timeout_ms; /* outgoing TCP only; set before the first read */
+    uint64_t response_deadline_ms;
 } SqntTcp;
 
 /* 1 if a TLS stack is linked; 0 today (no third-party TLS in-tree). */
