@@ -72,18 +72,18 @@ int calc_histogram(const double *v, int n, double *start, double *width, int *co
         *width = span > 0 ? nice_width(span / want) : 1;
         *start = floor(lo / *width) * *width;
     }
+    if (!(*width > 0) || !isfinite(*width) || !isfinite(*start)) return -1;
+
+    /* Limit the count and indexes before converting to int. A small width
+     * can put finite samples more than INT_MAX bins from the start. */
     double top = (hi - *start) / *width;
-    int bins = (int)floor(top) + 1;
-    if (bins < 1) bins = 1;
-    if (top == floor(top) && top >= 1) bins--; /* the maximum on a bin edge closes the bin below */
-    if (bins > cap) bins = cap;
+    int bins = top >= cap ? cap : top <= 1 ? 1 : (int)ceil(top);
     for (int k = 0; k < bins; k++) counts[k] = 0;
     for (int i = 0; i < n; i++) {
         double t = (v[i] - *start) / *width;
-        if (t < 0) continue;
-        int k = (int)floor(t);
-        if (k == bins && t == (double)bins) k = bins - 1;
-        if (k < bins) counts[k]++;
+        if (!(t >= 0 && t <= bins)) continue;
+        int k = t == bins ? bins - 1 : (int)t;
+        counts[k]++;
     }
     return bins;
 }
