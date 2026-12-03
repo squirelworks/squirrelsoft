@@ -105,12 +105,8 @@ static int plot(int argc, char **argv) {
         fprintf(stderr, "cannot read %s\n", argv[2]);
         return 1;
     }
-    char line[1024] = "PLOT", out[256];
-    for (int i = 3; i < argc; i++) {
-        size_t at = strlen(line);
-        snprintf(line + at, sizeof line - at, " %s", argv[i]);
-    }
-    int r = sqc_exec(&session, line, out, sizeof out);
+    char out[256];
+    int r = sqc_plot_command(&session.dwg, argv[3], argc - 4, argv + 4, out, sizeof out);
     printf("%s\n", out);
     return r == SQC_CMD_OK ? 0 : 1;
 }
