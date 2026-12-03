@@ -8,6 +8,14 @@ fail() { echo "FAIL: $*" >&2; exit 1; }
 $P --help | grep -q -- "--freecell" || fail "--help"
 $P --bogus >/dev/null 2>&1; [ $? -eq 2 ] || fail "unknown option should exit 2"
 $P --seed x --show >/dev/null 2>&1; [ $? -eq 2 ] || fail "a bad seed should exit 2"
+for seed in -1 4294967296; do
+    $P --seed "$seed" --show >/dev/null 2>&1
+    [ $? -eq 2 ] || fail "out-of-range seed $seed should exit 2"
+done
+for seed in 0 4294967295; do
+    out=$($P --mines small --seed "$seed" --show) || fail "boundary seed $seed"
+    echo "$out" | grep -q " field $seed " || fail "boundary seed $seed was changed"
+done
 
 # a deal is its seed: the same twice, another for another
 a=$($P --seed 42 --show) || fail "show"
