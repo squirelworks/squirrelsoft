@@ -108,6 +108,33 @@ const char *qr_payload_text(const uint8_t *data, size_t len, int eci, int has_ka
     return "ISO-8859-1";
 }
 
+void qr_write_display_text(FILE *f, const char *text) {
+    const uint8_t *p = (const uint8_t *)text;
+    const uint8_t *end = p + strlen(text);
+    while (p < end) {
+        unsigned c = *p;
+        if (c < 0x80) {
+            if (c == '\n') fputs("\\n", f);
+            else if (c == '\r') fputs("\\r", f);
+            else if (c == '\t') fputs("\\t", f);
+            else if (c < 0x20 || c == 0x7F) fprintf(f, "\\x%02x", c);
+            else fputc((int)c, f);
+            p++;
+            continue;
+        }
+
+        size_t width = c >= 0xF0 ? 4 : c >= 0xE0 ? 3 : 2;
+        if (width > (size_t)(end - p) || !qr_utf8_valid(p, width)) {
+            fprintf(f, "\\x%02x", c);
+            p++;
+            continue;
+        }
+        if (c == 0xC2 && p[1] <= 0x9F) fprintf(f, "\\u%04x", (unsigned)p[1]);
+        else fwrite(p, 1, width, f);
+        p += width;
+    }
+}
+
 size_t qr_json_string(const char *s, char *out, size_t cap) {
     size_t o = 0;
 #define PUT(ch)                                                                                    \

@@ -256,7 +256,7 @@ static void test_formats(const char *dir) {
     CHECK(qr_image_load("/nonexistent/x.pgm", &bad, err, sizeof err) < 0, "missing file");
 }
 
-static void test_text(void) {
+static void test_text(const char *dir) {
     char out[256];
     const char *cs;
     cs = qr_payload_text((const uint8_t *)"hello", 5, -1, 0, out, sizeof out);
@@ -287,6 +287,20 @@ static void test_text(void) {
     char js[64];
     qr_json_string("a\"b\\c\nd\x01", js, sizeof js);
     CHECK(!strcmp(js, "\"a\\\"b\\\\c\\nd\\u0001\"") && need == strlen(js), "json: %s", js);
+
+    char path[512];
+    snprintf(path, sizeof path, "%s/terminal-text.txt", dir);
+    FILE *f = fopen(path, "w+b");
+    CHECK(f != NULL, "open display text test file");
+    if (f) {
+        qr_write_display_text(f, "one\ttwo\nthree\r\xC2\x85" " \xE9\xA7\x85");
+        rewind(f);
+        size_t n = fread(out, 1, sizeof out - 1, f);
+        out[n] = 0;
+        CHECK(!strcmp(out, "one\\ttwo\\nthree\\r\\u0085 \xE9\xA7\x85"), "display text: %s", out);
+        fclose(f);
+        remove(path);
+    }
 }
 
 #ifdef QR_TEST_X11
@@ -410,7 +424,7 @@ int main(int argc, char **argv) {
 #endif
     } else {
         test_formats(argv[2 + x11]);
-        test_text();
+        test_text(argv[2 + x11]);
         printf("squirrelqr desktop: %s\n", failures ? "FAILED" : "ok");
     }
     return failures ? 1 : 0;
