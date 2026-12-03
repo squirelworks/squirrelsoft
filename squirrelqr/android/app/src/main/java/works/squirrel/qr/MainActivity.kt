@@ -705,9 +705,9 @@ class MainActivity : AppCompatActivity() {
             .setTitle(R.string.batch_share)
             .setItems(choices) { _, which ->
                 val (body, mime, name) = if (which == 0) {
-                    Triple(batchSession.exportText(), "text/plain", "squirrelqr-batch.txt")
+                    Triple(batchSession.exportText(), "text/plain", BatchExportStore.TEXT_FILE)
                 } else {
-                    Triple(batchSession.exportCsv(), "text/csv", "squirrelqr-batch.csv")
+                    Triple(batchSession.exportCsv(), "text/csv", BatchExportStore.CSV_FILE)
                 }
                 shareBatch(body, mime, name)
             }
@@ -717,9 +717,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun shareBatch(body: String, mime: String, fileName: String) {
         try {
-            val dir = File(cacheDir, "shared").apply { mkdirs() }
-            val file = File(dir, fileName)
-            file.writeText(body)
+            val file = BatchExportStore(cacheDir).write(body, fileName)
             val uri = FileProvider.getUriForFile(this, "$packageName.files", file)
             val send = Intent(Intent.ACTION_SEND).apply {
                 type = mime
