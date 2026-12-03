@@ -401,8 +401,8 @@ int main(int argc, char **argv) {
             }
         }
         int wrc = sqs_csv_write(out, card, st.rows, st.n, &opts);
-        if (csv_path) fclose(out);
-        if (wrc != 0) {
+        int flush_rc = csv_path ? fclose(out) : fflush(out);
+        if (wrc != 0 || flush_rc != 0) {
             fprintf(stderr, "CSV write failed\n");
             free(card);
             free(st.rows);
