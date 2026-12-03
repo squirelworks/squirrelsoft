@@ -116,7 +116,7 @@ static void mem_close(void *ctx) {
 }
 
 SqntIo sqnt_memio_io(SqntMemIo *m) {
-    SqntIo io = {m, mem_write, mem_read, mem_close};
+    SqntIo io = {m, mem_write, mem_read, mem_close, 1};
     return io;
 }
 
@@ -133,6 +133,10 @@ void sqnt_client_init(SqntClient *c, SqntIo io, unsigned char *body, size_t body
 int sqnt_client_request(SqntClient *c, const SqntRequest *req) {
     if (!c || !req || !c->io.write) {
         if (c) snprintf(c->err, sizeof c->err, "bad client/request");
+        return -1;
+    }
+    if ((req->user[0] || req->password[0]) && !c->io.allow_basic_auth) {
+        snprintf(c->err, sizeof c->err, "NTRIP authentication requires verified TLS");
         return -1;
     }
     char reqbuf[1024];
@@ -262,7 +266,8 @@ static void tcp_io_close(void *ctx) {
 }
 
 SqntIo sqnt_tcp_io(SqntTcp *t) {
-    SqntIo io = {t, tcp_write, tcp_read, tcp_io_close};
+    /* A TLS request flag is not evidence of a verified TLS connection. */
+    SqntIo io = {t, tcp_write, tcp_read, tcp_io_close, 0};
     return io;
 }
 
@@ -283,7 +288,7 @@ int sqnt_tcp_connect(SqntTcp *t, const char *host, const char *port, int use_tls
     t->use_tls = use_tls ? 1 : 0;
     if (ensure_wsa(err, err_cap) < 0) return -1;
     if (use_tls && !sqnt_tls_supported()) {
-        snprintf(err, err_cap, "TLS not available (no bundled TLS; use plain TCP)");
+        snprintf(err, err_cap, "TLS not available; plain TCP is for unauthenticated NTRIP only");
         return -1;
     }
 

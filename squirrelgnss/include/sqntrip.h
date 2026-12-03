@@ -110,6 +110,8 @@ typedef struct SqntIo {
     long (*read)(void *ctx, void *buf, size_t cap);
     /* Optional; may be NULL. */
     void (*close)(void *ctx);
+    /* Set only for a verified encrypted connection or synthetic in-memory I/O. */
+    int allow_basic_auth;
 } SqntIo;
 
 /* In-memory caster for offline tests: reads come from rx, writes append to tx. */
