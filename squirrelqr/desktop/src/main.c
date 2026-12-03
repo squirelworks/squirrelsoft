@@ -10,6 +10,8 @@
 #include "sqqr.h"
 #include "sqqr_content.h"
 
+#include <errno.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -41,7 +43,7 @@ static void usage(FILE *f) {
             "options:\n"
             "  --json        print one JSON object per result (text, charset, version, corners)\n"
             "  --raw         write the payload bytes unchanged instead of UTF-8 text\n"
-            "  --wait SECS   keep capturing the screen or webcam until a code shows up\n"
+            "  --wait SECS   retry screen or webcam capture for a finite, non-negative time\n"
             "  --device PATH camera for --webcam (/dev/video0, or @FILE for a synthetic frame)\n"
             "  --save FILE   also save each screen/webcam capture as a PGM image\n"
             "  --gui-frames N  close the window after N frames (for CI)\n"
@@ -296,8 +298,15 @@ int main(int argc, char **argv) {
                 return 2;
             }
             screen = 1;
-        } else if (!strcmp(a, "--wait") && i + 1 < argc) {
-            o.wait = atof(argv[++i]);
+        } else if (!strcmp(a, "--wait")) {
+            char *end;
+            const char *value = i + 1 < argc ? argv[++i] : "";
+            errno = 0;
+            o.wait = strtod(value, &end);
+            if (errno || end == value || *end || !isfinite(o.wait) || o.wait < 0) {
+                fprintf(stderr, "--wait requires finite, non-negative seconds\n");
+                return 2;
+            }
         } else if (!strcmp(a, "--details")) {
             o.details = 1;
         } else if (!strcmp(a, "--encode") && i + 1 < argc) {
