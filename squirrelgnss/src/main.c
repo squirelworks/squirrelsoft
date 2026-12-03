@@ -1,6 +1,7 @@
 /* squirrelgnss: command line over sqgnss. Original code. */
 #include "sqgnss.h"
 #include "sqntrip.h"
+#include "sqntrip_credentials.h"
 #include "sqrecv.h"
 #include "sqrinex.h"
 #include "sqrtcm.h"
@@ -11,6 +12,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef _WIN32
+#include <io.h>
+#else
+#include <unistd.h>
+#endif
 
 static int parse_triplet(const char *s, double *x, double *y, double *z) {
     double *const component[] = {x, y, z};
@@ -58,8 +64,8 @@ static void usage(FILE *f) {
           "  squirrelgnss ubx-demo FILE [EPOCHS] [--at LAT,LON,H] [--noise M] [--iono M] [--dual] [--l5]\n"
           "                       [--no-nmea] [--junk]\n"
           "  squirrelgnss ntrip-synth   offline loopback NTRIP (synthetic caster; CI-safe)\n"
-          "  squirrelgnss ntrip HOST:PORT [MOUNT] [--user U] [--pass P] [--v2] [--tls]\n"
-          "                       live TCP to a caster (not used in CI; no baked-in credentials)\n"
+          "  squirrelgnss ntrip HOST:PORT [MOUNT] [--credentials-stdin] [--v2] [--tls]\n"
+          "                       credentials: username and password lines on redirected stdin; requires verified TLS\n"
           "  squirrelgnss rtcm-synth    offline RTCM3 frame build + decode (synthetic; CI-safe)\n"
           "  squirrelgnss help\n"
           "demo-track solves a synthetic 30-satellite sky; --fault adds a bias to one\n"
@@ -1003,19 +1009,19 @@ int main(int argc, char **argv) {
         return 0;
     }
     if (!strcmp(cmd, "ntrip")) {
-        /* Live caster. CI never runs this; credentials come only from argv. */
+        /* Live caster. Credentials may only be read from redirected input. */
         if (argc < 3) return usage(stderr), 2;
         const char *where = argv[2];
         const char *mount = "";
-        const char *user = "";
-        const char *pass = "";
-        int v2 = 0, use_tls = 0;
+        int v2 = 0, use_tls = 0, credentials_stdin = 0;
         int i = 3;
         if (i < argc && argv[i][0] != '-') mount = argv[i++];
         for (; i < argc; i++) {
-            int more = i + 1 < argc;
-            if (!strcmp(argv[i], "--user") && more) user = argv[++i];
-            else if (!strcmp(argv[i], "--pass") && more) pass = argv[++i];
+            if (!strcmp(argv[i], "--user") || !strcmp(argv[i], "--pass")) {
+                fprintf(stderr, "credentials in arguments are no longer supported; use --credentials-stdin\n");
+                return 2;
+            }
+            if (!strcmp(argv[i], "--credentials-stdin")) credentials_stdin = 1;
             else if (!strcmp(argv[i], "--v2")) v2 = 1;
             else if (!strcmp(argv[i], "--tls")) use_tls = 1;
             else return usage(stderr), 2;
@@ -1029,6 +1035,23 @@ int main(int argc, char **argv) {
         host[hn] = 0;
         snprintf(port, sizeof port, "%s", colon + 1);
 
+        SqntRequest req;
+        sqnt_request_init(&req);
+        if (credentials_stdin) {
+            if (!use_tls || !sqnt_tls_supported()) {
+                fprintf(stderr, "NTRIP authentication requires verified TLS, which is unavailable for this connection\n");
+                return 2;
+            }
+#ifdef _WIN32
+            int interactive = _isatty(0);
+#else
+            int interactive = isatty(STDIN_FILENO);
+#endif
+            if (interactive || sqnt_read_credentials(stdin, &req)) {
+                fprintf(stderr, "redirect a username line and password line to --credentials-stdin\n");
+                return 2;
+            }
+        }
         SqntTcp tcp;
         char err[192];
         if (sqnt_tcp_connect(&tcp, host, port, use_tls, err, sizeof err)) {
@@ -1038,11 +1061,7 @@ int main(int argc, char **argv) {
         unsigned char body[65536];
         SqntClient cli;
         sqnt_client_init(&cli, sqnt_tcp_io(&tcp), body, sizeof body);
-        SqntRequest req;
-        sqnt_request_init(&req);
         snprintf(req.mount, sizeof req.mount, "%s", mount);
-        snprintf(req.user, sizeof req.user, "%s", user);
-        snprintf(req.password, sizeof req.password, "%s", pass);
         req.ntrip_version = v2 ? 2 : 1;
         if (v2) snprintf(req.host, sizeof req.host, "%s", where);
         if (sqnt_client_request(&cli, &req) || sqnt_client_drain_headers(&cli)) {
