@@ -30,6 +30,7 @@ static void usage(FILE *f) {
           "  --snapshot FILE  draw one 960x680 frame of the window to FILE (PPM), no window\n"
           "  --gui-frames N   close the window after N frames (testing)\n"
           "  --help           this text\n"
+          "If several games are selected, the last one is played.\n"
           "Piles: s (stock), w (waste), f1-f4 (home), t1-t8 (columns), c1-c4 (FreeCell's cells).\n"
           "Mines squares are X Y from 0 0 at the top-left.\n",
           f);
@@ -41,17 +42,17 @@ static Hearts hearts;
 static Chess chess;
 static Tiles tiles;
 static Bridge bridge;
-static int play_mines, play_hearts, play_chess, play_tiles, play_bridge;
+static int active_game = GAME_KLONDIKE;
 static GamesGui gui;
 
 static int run_command(const char *where, const char *cmd) {
     char msg[120];
-    if (play_bridge   ? bridge_command(&bridge, cmd, msg, sizeof msg)
-        : play_tiles  ? tiles_command(&tiles, cmd, msg, sizeof msg)
-        : play_chess  ? chess_command(&chess, cmd, msg, sizeof msg)
-        : play_hearts ? hearts_command(&hearts, cmd, msg, sizeof msg)
-        : play_mines  ? mines_command(&mines, cmd, msg, sizeof msg)
-                      : game_command(&game, cmd, msg, sizeof msg)) {
+    if (active_game == GAMES_BRIDGE   ? bridge_command(&bridge, cmd, msg, sizeof msg)
+        : active_game == GAMES_TILES  ? tiles_command(&tiles, cmd, msg, sizeof msg)
+        : active_game == GAMES_CHESS  ? chess_command(&chess, cmd, msg, sizeof msg)
+        : active_game == GAMES_HEARTS ? hearts_command(&hearts, cmd, msg, sizeof msg)
+        : active_game == GAMES_MINES  ? mines_command(&mines, cmd, msg, sizeof msg)
+                                     : game_command(&game, cmd, msg, sizeof msg)) {
         fprintf(stderr, "squirrelgames: %s%s: %s\n", where, cmd, msg);
         return -1;
     }
@@ -83,7 +84,7 @@ static int run_script(const char *path) {
 }
 
 int main(int argc, char **argv) {
-    int kind = GAME_KLONDIKE, draw = 1, frames = 0, show = 0, batch = 0;
+    int patience_kind = GAME_KLONDIKE, draw = 1, frames = 0, show = 0, batch = 0;
     unsigned long seed = 1;
     int mw = 9, mh = 9, mm = 10, level = 3, layout = TILES_PYRAMID;
     const char *snapshot = NULL;
@@ -94,11 +95,13 @@ int main(int argc, char **argv) {
             usage(stdout);
             return 0;
         } else if (!strcmp(a, "--klondike")) {
-            kind = GAME_KLONDIKE, draw = 1;
+            active_game = patience_kind = GAME_KLONDIKE;
+            draw = 1;
         } else if (!strcmp(a, "--klondike3")) {
-            kind = GAME_KLONDIKE, draw = 3;
+            active_game = patience_kind = GAME_KLONDIKE;
+            draw = 3;
         } else if (!strcmp(a, "--freecell")) {
-            kind = GAME_FREECELL;
+            active_game = patience_kind = GAME_FREECELL;
         } else if (!strcmp(a, "--mines") && more) {
             const char *z = argv[++i];
             int which = !strcmp(z, "small") ? MINES_SMALL : !strcmp(z, "medium") ? MINES_MEDIUM : !strcmp(z, "large") ? MINES_LARGE : -1;
@@ -108,13 +111,13 @@ int main(int argc, char **argv) {
                 fprintf(stderr, "squirrelgames: --mines %s: small, medium, large, or WxHxM as in 20x12x40\n", z);
                 return 2;
             }
-            play_mines = 1, play_hearts = play_chess = play_tiles = play_bridge = 0;
+            active_game = GAMES_MINES;
         } else if (!strcmp(a, "--hearts")) {
-            play_hearts = 1, play_mines = play_chess = play_tiles = play_bridge = 0;
+            active_game = GAMES_HEARTS;
         } else if (!strcmp(a, "--chess")) {
-            play_chess = 1, play_mines = play_hearts = play_tiles = play_bridge = 0;
+            active_game = GAMES_CHESS;
         } else if (!strcmp(a, "--bridge")) {
-            play_bridge = 1, play_mines = play_hearts = play_chess = play_tiles = 0;
+            active_game = GAMES_BRIDGE;
         } else if (!strcmp(a, "--tiles") && more) {
             const char *z = argv[++i];
             layout = !strcmp(z, "pyramid") ? TILES_PYRAMID : !strcmp(z, "towers") ? TILES_TOWERS : !strcmp(z, "cross") ? TILES_CROSS : -1;
@@ -122,7 +125,7 @@ int main(int argc, char **argv) {
                 fprintf(stderr, "squirrelgames: --tiles %s: pyramid, towers or cross\n", z);
                 return 2;
             }
-            play_tiles = 1, play_mines = play_hearts = play_chess = play_bridge = 0;
+            active_game = GAMES_TILES;
         } else if (!strcmp(a, "--level") && more) {
             char *end;
             level = (int)strtol(argv[++i], &end, 10);
@@ -154,7 +157,7 @@ int main(int argc, char **argv) {
             return 2;
         }
     }
-    game_new(&game, kind, draw, (uint32_t)seed);
+    game_new(&game, patience_kind, draw, (uint32_t)seed);
     if (mines_new(&mines, mw, mh, mm, (uint32_t)seed)) {
         fprintf(stderr, "squirrelgames: a field is 2x2 to %dx%d, with room for a clear first square\n", MINES_MAX_W, MINES_MAX_H);
         return 2;
@@ -173,16 +176,16 @@ int main(int argc, char **argv) {
     }
     if (show) {
         static char text[8192];
-        if (play_bridge) {
+        if (active_game == GAMES_BRIDGE) {
             bridge_run(&bridge);
             bridge_text(&bridge, text, sizeof text);
-        } else if (play_tiles) {
+        } else if (active_game == GAMES_TILES) {
             tiles_text(&tiles, text, sizeof text);
-        } else if (play_chess) {
+        } else if (active_game == GAMES_CHESS) {
             chess_text(&chess, text, sizeof text);
-        } else if (play_hearts) {
+        } else if (active_game == GAMES_HEARTS) {
             hearts_text(&hearts, text, sizeof text);
-        } else if (play_mines) {
+        } else if (active_game == GAMES_MINES) {
             static const char *const STATE[3] = {"playing", "won", "lost"};
             printf("Mines %d x %d, %d mines  field %lu  left %d  %s\n", mines.w, mines.h, mines.mines,
                    (unsigned long)mines.seed, mines_left(&mines), STATE[mines.state]);
@@ -193,11 +196,7 @@ int main(int argc, char **argv) {
         fputs(text, stdout);
     }
     games_gui_init(&gui, &game, &mines, &hearts, &chess, &tiles, &bridge);
-    if (play_hearts) games_gui_show(&gui, GAMES_HEARTS);
-    if (play_chess) games_gui_show(&gui, GAMES_CHESS);
-    if (play_tiles) games_gui_show(&gui, GAMES_TILES);
-    if (play_bridge) games_gui_show(&gui, GAMES_BRIDGE);
-    if (play_mines) games_gui_show(&gui, GAMES_MINES);
+    if (active_game != patience_kind) games_gui_show(&gui, active_game);
     if (snapshot) {
         enum { W = 960, H = 680 };
         static uint32_t px[W * H];
