@@ -109,11 +109,22 @@ class BatchScanSession {
     }
 
     companion object {
+        private const val FORMULA_MARKERS = "=+-@\uFF1D\uFF0B\uFF0D\uFF20"
+
         fun csvField(value: String): String {
-            val needsQuotes = value.indexOfAny(charArrayOf(',', '"', '\n', '\r')) >= 0
+            val firstSignificant = value.firstOrNull {
+                !it.isWhitespace() && !it.isISOControl() && it.category != CharCategory.FORMAT
+            }
+            // CSV quoting alone does not stop spreadsheet formula recognition.
+            val asText = when (value.firstOrNull()) {
+                '\t', '\r', '\n' -> true
+                else -> firstSignificant != null && firstSignificant in FORMULA_MARKERS
+            }
+            val needsQuotes = asText || value.indexOfAny(charArrayOf(',', '"', '\n', '\r')) >= 0
             if (!needsQuotes) return value
             return buildString {
                 append('"')
+                if (asText) append('\'')
                 for (c in value) {
                     if (c == '"') append('"')
                     append(c)
