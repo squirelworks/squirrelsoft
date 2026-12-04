@@ -324,6 +324,17 @@ static void test_list(void)
     in.key = SQG_KEY_DOWN;
     frame_begin(); ch = sqg_list(&ui, 5, r, rows, 8, &sel, &top); frame_end();
     CHECK(ch && top == 0);
+
+    r.h += 5;                                               /* unused space below the three rows */
+    click_at(10, 2 + 3 * 11 - 1);
+    frame_begin(); ch = sqg_list(&ui, 5, r, rows, 8, &sel, &top); frame_end();
+    CHECK(ch && sel == 2);
+    release();
+    frame_begin(); sqg_list(&ui, 5, r, rows, 8, &sel, &top); frame_end();
+    click_at(10, 2 + 3 * 11);
+    frame_begin(); ch = sqg_list(&ui, 5, r, rows, 8, &sel, &top); frame_end();
+    CHECK(!ch && sel == 2 && top == 0);
+    CHECK(count(sqg_rect_make(2, 2 + 3 * 11, 76, 5), ui.theme->window) == 76 * 5);
 }
 
 static void test_textfield(void)

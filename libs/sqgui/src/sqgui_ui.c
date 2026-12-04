@@ -234,7 +234,7 @@ int sqg_list(sqg_ui *ui, sqg_id id, sqg_rect r, const char *const *rows, int n, 
     if (ui->in.pressed && over) {
         if (sqg_rect_contains(inner, ui->in.mx, ui->in.my)) {
             int row = (ui->in.my - inner.y) / row_h;
-            if (row < n - *top && *top + row != *sel) {
+            if (row < visible && row < n - *top && *top + row != *sel) {
                 *sel = *top + row;
                 changed = 1;
             }
@@ -263,8 +263,9 @@ int sqg_list(sqg_ui *ui, sqg_id id, sqg_rect r, const char *const *rows, int n, 
     sqg_bevel(ui->cv, r, 1, 0, t);
     sqg_fill(ui->cv, inner, t->window);
     sqg_rect old = sqg_clip(ui->cv, sqg_rect_intersect(inner, ui->cv->clip));
-    for (int i = *top; i < n && i < *top + visible + 1; i++) {
-        int y = inner.y + (i - *top) * row_h;
+    for (int row = 0; row < visible && row < n - *top; row++) {
+        int i = *top + row;
+        int y = inner.y + row * row_h;
         uint32_t fg = t->window_text;
         if (i == *sel) {
             sqg_fill(ui->cv, sqg_rect_make(inner.x, y, inner.w, row_h), t->select);
