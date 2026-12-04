@@ -120,7 +120,18 @@ static int save_image(const char *path, size_t n, char *msg, size_t cap) {
 #else
     long pid = (long)getpid();
     struct stat old_image;
-    mode_t mode = stat(path, &old_image) == 0 ? old_image.st_mode & 0666 : 0666;
+    mode_t mode = 0666;
+    if (stat(path, &old_image) == 0) {
+        /* A writable directory alone can permit rename over a read-only file. */
+        if (faccessat(AT_FDCWD, path, W_OK, AT_EACCESS) != 0) {
+            snprintf(msg, cap, "cannot write the destination image");
+            return -1;
+        }
+        mode = old_image.st_mode & 0666;
+    } else if (errno != ENOENT) {
+        snprintf(msg, cap, "cannot access the destination image");
+        return -1;
+    }
 #endif
     size_t prefix = slash ? (size_t)(slash - path + 1) : 0;
 #ifdef _WIN32

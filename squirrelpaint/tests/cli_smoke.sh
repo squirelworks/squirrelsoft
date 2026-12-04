@@ -136,6 +136,14 @@ Linux|Darwin|FreeBSD)
     "$P" "$B/t.bmp" --save "$links/dangling.bmp" || fail "save through a dangling link"
     [ -L "$links/dangling.bmp" ] || fail "save replaced the dangling symlink"
     cmp -s "$B/t.bmp" "$links/new.bmp" || fail "save did not create the symlink target"
+    cp "$B/a.bmp" "$links/read-only.bmp" || fail "read-only image setup"
+    chmod a-w "$links/read-only.bmp" || fail "read-only image setup"
+    if [ ! -w "$links/read-only.bmp" ]; then
+        [ -w "$links" ] || fail "read-only test needs a writable parent"
+        "$P" "$B/t.bmp" --save "$links/read-only.bmp" >/dev/null 2>&1
+        [ $? -eq 1 ] || fail "save should refuse a read-only destination"
+        cmp -s "$B/a.bmp" "$links/read-only.bmp" || fail "save changed the read-only image"
+    fi
     ;;
 esac
 if [ "$(uname -s)" = Linux ]; then
