@@ -317,6 +317,31 @@ static void test_list(void)
     top = 5;
     frame_begin(); sqg_list(&ui, 5, r, rows, 8, &sel, &top); frame_end();
     CHECK(count(sqg_rect_make(2, 2 + 2 * 11, 76, 11), ui.theme->select) > 0);
+    click_at(10, 0);                                       /* bevel, not the first row */
+    frame_begin(); ch = sqg_list(&ui, 5, r, rows, 8, &sel, &top); frame_end();
+    CHECK(!ch && sel == 7);
+    release();
+    frame_begin(); sqg_list(&ui, 5, r, rows, 8, &sel, &top); frame_end();
+    click_at(10, 4);
+    in.wheel = -10;                                         /* scroll and click in one frame */
+    frame_begin(); ch = sqg_list(&ui, 5, r, rows, 8, &sel, &top); frame_end();
+    CHECK(ch && top == 5 && sel == 5);
+    release();
+    sel = -2;
+    in.key = SQG_KEY_DOWN;
+    frame_begin(); ch = sqg_list(&ui, 5, r, rows, 8, &sel, &top); frame_end();
+    CHECK(ch && top == 0);
+
+    r.h += 5;                                               /* unused space below the three rows */
+    click_at(10, 2 + 3 * 11 - 1);
+    frame_begin(); ch = sqg_list(&ui, 5, r, rows, 8, &sel, &top); frame_end();
+    CHECK(ch && sel == 2);
+    release();
+    frame_begin(); sqg_list(&ui, 5, r, rows, 8, &sel, &top); frame_end();
+    click_at(10, 2 + 3 * 11);
+    frame_begin(); ch = sqg_list(&ui, 5, r, rows, 8, &sel, &top); frame_end();
+    CHECK(!ch && sel == 2 && top == 0);
+    CHECK(count(sqg_rect_make(2, 2 + 3 * 11, 76, 5), ui.theme->window) == 76 * 5);
 }
 
 static void test_textfield(void)

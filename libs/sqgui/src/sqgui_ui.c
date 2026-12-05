@@ -226,13 +226,18 @@ int sqg_list(sqg_ui *ui, sqg_id id, sqg_rect r, const char *const *rows, int n, 
         visible = 1;
     int over = sqg_rect_contains(r, ui->in.mx, ui->in.my);
     track(ui, id, r);
-    if (over && ui->in.wheel)
-        *top -= ui->in.wheel * 3;
+    int max_top = n > visible ? n - visible : 0;
+    int64_t scrolled = *top;
+    if (over)
+        scrolled -= (int64_t)ui->in.wheel * 3;
+    *top = scrolled < 0 ? 0 : scrolled > max_top ? max_top : (int)scrolled;
     if (ui->in.pressed && over) {
-        int i = *top + (ui->in.my - inner.y) / row_h;
-        if (i >= 0 && i < n && i != *sel) {
-            *sel = i;
-            changed = 1;
+        if (sqg_rect_contains(inner, ui->in.mx, ui->in.my)) {
+            int row = (ui->in.my - inner.y) / row_h;
+            if (row < visible && row < n - *top && *top + row != *sel) {
+                *sel = *top + row;
+                changed = 1;
+            }
         }
         ui->focus = id;
     }
@@ -250,21 +255,17 @@ int sqg_list(sqg_ui *ui, sqg_id id, sqg_rect r, const char *const *rows, int n, 
             *sel = s;
             changed = 1;
             if (s < *top)
-                *top = s;
-            if (s >= *top + visible)
-                *top = s - visible + 1;
+                *top = s < 0 ? 0 : s;
+            else if (s - *top >= visible)
+                *top = s >= n ? max_top : s - visible + 1;
         }
     }
-    if (*top > n - visible)
-        *top = n - visible;
-    if (*top < 0)
-        *top = 0;
-
     sqg_bevel(ui->cv, r, 1, 0, t);
     sqg_fill(ui->cv, inner, t->window);
     sqg_rect old = sqg_clip(ui->cv, sqg_rect_intersect(inner, ui->cv->clip));
-    for (int i = *top; i < n && i < *top + visible + 1; i++) {
-        int y = inner.y + (i - *top) * row_h;
+    for (int row = 0; row < visible && row < n - *top; row++) {
+        int i = *top + row;
+        int y = inner.y + row * row_h;
         uint32_t fg = t->window_text;
         if (i == *sel) {
             sqg_fill(ui->cv, sqg_rect_make(inner.x, y, inner.w, row_h), t->select);
