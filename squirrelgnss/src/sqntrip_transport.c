@@ -1,6 +1,10 @@
 /* sqntrip transport: injectable I/O, memory caster, portable TCP.
  * Original code. No remote network in unit tests; TLS reserved (unsupported). */
-#ifndef _WIN32
+#ifdef _WIN32
+#ifndef _WIN32_WINNT
+#define _WIN32_WINNT 0x0600
+#endif
+#else
 #define _DEFAULT_SOURCE
 #define _DARWIN_C_SOURCE
 #endif
@@ -16,6 +20,7 @@
 #endif
 #include <winsock2.h>
 #include <ws2tcpip.h>
+#include <windows.h>
 typedef SOCKET sqnt_sock_t;
 #define SQNT_INVALID_SOCK INVALID_SOCKET
 static int sqnt_sock_err(void) { return WSAGetLastError(); }
@@ -28,6 +33,18 @@ static int sqnt_sock_write(sqnt_sock_t s, const void *buf, size_t n) {
 }
 static int sqnt_sock_read(sqnt_sock_t s, void *buf, size_t cap) {
     return recv(s, (char *)buf, (int)cap, 0);
+}
+static int socket_readable(sqnt_sock_t s, int ms) {
+    fd_set reads;
+    FD_ZERO(&reads);
+    FD_SET(s, &reads);
+    struct timeval wait = {ms / 1000, (ms % 1000) * 1000};
+    int rc = select(0, &reads, NULL, NULL, &wait);
+    return rc < 0 && WSAGetLastError() == WSAEINTR ? -2 : rc;
+}
+static int monotonic_ms(uint64_t *out) {
+    *out = GetTickCount64();
+    return 0;
 }
 static int wsa_ready;
 static int ensure_wsa(char *err, size_t err_cap) {
@@ -45,8 +62,10 @@ static int ensure_wsa(char *err, size_t err_cap) {
 #include <netdb.h>
 #include <netinet/in.h>
 #include <netinet/tcp.h>
+#include <poll.h>
 #include <sys/socket.h>
 #include <sys/types.h>
+#include <time.h>
 #include <unistd.h>
 typedef int sqnt_sock_t;
 #define SQNT_INVALID_SOCK (-1)
@@ -72,6 +91,17 @@ static int sqnt_sock_read(sqnt_sock_t s, void *buf, size_t cap) {
         if (r < 0 && errno == EINTR) continue;
         return (int)r;
     }
+}
+static int socket_readable(sqnt_sock_t s, int ms) {
+    struct pollfd fd = {s, POLLIN, 0};
+    int rc = poll(&fd, 1, ms);
+    return rc < 0 && errno == EINTR ? -2 : rc;
+}
+static int monotonic_ms(uint64_t *out) {
+    struct timespec now;
+    if (clock_gettime(CLOCK_MONOTONIC, &now) != 0) return -1;
+    *out = (uint64_t)now.tv_sec * 1000 + (uint64_t)now.tv_nsec / 1000000;
+    return 0;
 }
 static int ensure_wsa(char *err, size_t err_cap) {
     (void)err;
@@ -116,7 +146,7 @@ static void mem_close(void *ctx) {
 }
 
 SqntIo sqnt_memio_io(SqntMemIo *m) {
-    SqntIo io = {m, mem_write, mem_read, mem_close};
+    SqntIo io = {m, mem_write, mem_read, mem_close, 1};
     return io;
 }
 
@@ -133,6 +163,10 @@ void sqnt_client_init(SqntClient *c, SqntIo io, unsigned char *body, size_t body
 int sqnt_client_request(SqntClient *c, const SqntRequest *req) {
     if (!c || !req || !c->io.write) {
         if (c) snprintf(c->err, sizeof c->err, "bad client/request");
+        return -1;
+    }
+    if ((req->user[0] || req->password[0]) && !c->io.allow_basic_auth) {
+        snprintf(c->err, sizeof c->err, "NTRIP authentication requires verified TLS");
         return -1;
     }
     char reqbuf[1024];
@@ -159,7 +193,8 @@ int sqnt_client_pump(SqntClient *c) {
     unsigned char chunk[512];
     long n = c->io.read(c->io.ctx, chunk, sizeof chunk);
     if (n < 0) {
-        snprintf(c->err, sizeof c->err, "read failed");
+        snprintf(c->err, sizeof c->err, "%s",
+                 n == SQNT_READ_TIMEOUT ? "NTRIP response deadline expired" : "read failed");
         return -1;
     }
     if (n == 0) {
@@ -251,9 +286,29 @@ static long tcp_write(void *ctx, const void *buf, size_t n) {
 static long tcp_read(void *ctx, void *buf, size_t cap) {
     SqntTcp *t = (SqntTcp *)ctx;
     if (!t || t->sock == SQNT_TCP_CLOSED) return -1;
-    int r = sqnt_sock_read(as_sock(t->sock), buf, cap);
-    if (r < 0) return -1;
-    return (long)r;
+    sqnt_sock_t sock = as_sock(t->sock);
+    if (t->response_timeout_ms <= 0) return sqnt_sock_read(sock, buf, cap);
+
+    for (;;) {
+        uint64_t now;
+        if (monotonic_ms(&now) < 0) return -1;
+        if (!t->response_deadline_ms)
+            t->response_deadline_ms = now + (uint64_t)t->response_timeout_ms;
+        if (now >= t->response_deadline_ms) return SQNT_READ_TIMEOUT;
+        int ready = socket_readable(sock, (int)(t->response_deadline_ms - now));
+        if (ready == -2 || ready == 0) continue;
+        if (ready < 0) return -1;
+        if (monotonic_ms(&now) < 0) return -1;
+        if (now >= t->response_deadline_ms) return SQNT_READ_TIMEOUT;
+#ifdef _WIN32
+        int n = sqnt_sock_read(sock, buf, cap);
+        if (n < 0 && WSAGetLastError() == WSAEINTR) continue;
+#else
+        ssize_t n = recv(sock, buf, cap, MSG_DONTWAIT);
+        if (n < 0 && (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK)) continue;
+#endif
+        return (long)n;
+    }
 }
 
 static void tcp_io_close(void *ctx) {
@@ -262,7 +317,8 @@ static void tcp_io_close(void *ctx) {
 }
 
 SqntIo sqnt_tcp_io(SqntTcp *t) {
-    SqntIo io = {t, tcp_write, tcp_read, tcp_io_close};
+    /* A TLS request flag is not evidence of a verified TLS connection. */
+    SqntIo io = {t, tcp_write, tcp_read, tcp_io_close, 0};
     return io;
 }
 
@@ -283,7 +339,7 @@ int sqnt_tcp_connect(SqntTcp *t, const char *host, const char *port, int use_tls
     t->use_tls = use_tls ? 1 : 0;
     if (ensure_wsa(err, err_cap) < 0) return -1;
     if (use_tls && !sqnt_tls_supported()) {
-        snprintf(err, err_cap, "TLS not available (no bundled TLS; use plain TCP)");
+        snprintf(err, err_cap, "TLS not available; plain TCP is for unauthenticated NTRIP only");
         return -1;
     }
 
@@ -321,6 +377,7 @@ int sqnt_tcp_connect(SqntTcp *t, const char *host, const char *port, int use_tls
     set_nodelay(fd);
     set_nosigpipe(fd);
     t->sock = from_sock(fd);
+    t->response_timeout_ms = SQNT_RESPONSE_TIMEOUT_MS;
     return 0;
 }
 

@@ -1,18 +1,40 @@
 /* squirrelgnss: command line over sqgnss. Original code. */
 #include "sqgnss.h"
 #include "sqntrip.h"
+#include "sqntrip_credentials.h"
 #include "sqrecv.h"
 #include "sqrinex.h"
 #include "sqrtcm.h"
 #include "sqrtk.h"
 
+#include <ctype.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef _WIN32
+#include <io.h>
+#else
+#include <unistd.h>
+#endif
+
+static int parse_triplet(const char *s, double *x, double *y, double *z) {
+    double *const component[] = {x, y, z};
+    for (int i = 0; i < 3; i++) {
+        char *end;
+        double value = strtod(s, &end);
+        if (end == s || !isfinite(value)) return 0;
+        while (isspace((unsigned char)*end)) end++;
+        if (*end != (i < 2 ? ',' : '\0')) return 0;
+        *component[i] = value;
+        s = end + (i < 2);
+    }
+    return 1;
+}
 
 static int parse_llh(const char *s, SqgGeodetic *g) {
-    return sscanf(s, "%lf,%lf,%lf", &g->lat_deg, &g->lon_deg, &g->height_m) == 3;
+    return parse_triplet(s, &g->lat_deg, &g->lon_deg, &g->height_m) &&
+           g->lat_deg >= -90 && g->lat_deg <= 90;
 }
 
 /* v with `places` decimals, and no "-0.00" for a value that rounds to zero */
@@ -42,8 +64,8 @@ static void usage(FILE *f) {
           "  squirrelgnss ubx-demo FILE [EPOCHS] [--at LAT,LON,H] [--noise M] [--iono M] [--dual] [--l5]\n"
           "                       [--no-nmea] [--junk]\n"
           "  squirrelgnss ntrip-synth   offline loopback NTRIP (synthetic caster; CI-safe)\n"
-          "  squirrelgnss ntrip HOST:PORT [MOUNT] [--user U] [--pass P] [--v2] [--tls]\n"
-          "                       live TCP to a caster (not used in CI; no baked-in credentials)\n"
+          "  squirrelgnss ntrip HOST:PORT [MOUNT] [--credentials-stdin] [--v2] [--tls]\n"
+          "                       credentials: username and password lines on redirected stdin; requires verified TLS\n"
           "  squirrelgnss rtcm-synth    offline RTCM3 frame build + decode (synthetic; CI-safe)\n"
           "  squirrelgnss help\n"
           "demo-track solves a synthetic 30-satellite sky; --fault adds a bias to one\n"
@@ -770,7 +792,7 @@ int main(int argc, char **argv) {
     if (!strcmp(cmd, "ecef2llh")) {
         SqgEcef e;
         SqgGeodetic g;
-        if (argc != 3 || sscanf(argv[2], "%lf,%lf,%lf", &e.x, &e.y, &e.z) != 3) return usage(stderr), 2;
+        if (argc != 3 || !parse_triplet(argv[2], &e.x, &e.y, &e.z)) return usage(stderr), 2;
         sqg_ecef_to_geodetic(e, &g);
         char t1[40], t2[40], t3[40];
         printf("%s %s %s\n", num(g.lat_deg, 10, t1), num(g.lon_deg, 10, t2), num(g.height_m, 4, t3));
@@ -987,19 +1009,19 @@ int main(int argc, char **argv) {
         return 0;
     }
     if (!strcmp(cmd, "ntrip")) {
-        /* Live caster. CI never runs this; credentials come only from argv. */
+        /* Live caster. Credentials may only be read from redirected input. */
         if (argc < 3) return usage(stderr), 2;
         const char *where = argv[2];
         const char *mount = "";
-        const char *user = "";
-        const char *pass = "";
-        int v2 = 0, use_tls = 0;
+        int v2 = 0, use_tls = 0, credentials_stdin = 0;
         int i = 3;
         if (i < argc && argv[i][0] != '-') mount = argv[i++];
         for (; i < argc; i++) {
-            int more = i + 1 < argc;
-            if (!strcmp(argv[i], "--user") && more) user = argv[++i];
-            else if (!strcmp(argv[i], "--pass") && more) pass = argv[++i];
+            if (!strcmp(argv[i], "--user") || !strcmp(argv[i], "--pass")) {
+                fprintf(stderr, "credentials in arguments are no longer supported; use --credentials-stdin\n");
+                return 2;
+            }
+            if (!strcmp(argv[i], "--credentials-stdin")) credentials_stdin = 1;
             else if (!strcmp(argv[i], "--v2")) v2 = 1;
             else if (!strcmp(argv[i], "--tls")) use_tls = 1;
             else return usage(stderr), 2;
@@ -1013,6 +1035,23 @@ int main(int argc, char **argv) {
         host[hn] = 0;
         snprintf(port, sizeof port, "%s", colon + 1);
 
+        SqntRequest req;
+        sqnt_request_init(&req);
+        if (credentials_stdin) {
+            if (!use_tls || !sqnt_tls_supported()) {
+                fprintf(stderr, "NTRIP authentication requires verified TLS, which is unavailable for this connection\n");
+                return 2;
+            }
+#ifdef _WIN32
+            int interactive = _isatty(0);
+#else
+            int interactive = isatty(STDIN_FILENO);
+#endif
+            if (interactive || sqnt_read_credentials(stdin, &req)) {
+                fprintf(stderr, "redirect a username line and password line to --credentials-stdin\n");
+                return 2;
+            }
+        }
         SqntTcp tcp;
         char err[192];
         if (sqnt_tcp_connect(&tcp, host, port, use_tls, err, sizeof err)) {
@@ -1022,11 +1061,7 @@ int main(int argc, char **argv) {
         unsigned char body[65536];
         SqntClient cli;
         sqnt_client_init(&cli, sqnt_tcp_io(&tcp), body, sizeof body);
-        SqntRequest req;
-        sqnt_request_init(&req);
         snprintf(req.mount, sizeof req.mount, "%s", mount);
-        snprintf(req.user, sizeof req.user, "%s", user);
-        snprintf(req.password, sizeof req.password, "%s", pass);
         req.ntrip_version = v2 ? 2 : 1;
         if (v2) snprintf(req.host, sizeof req.host, "%s", where);
         if (sqnt_client_request(&cli, &req) || sqnt_client_drain_headers(&cli)) {
@@ -1035,23 +1070,29 @@ int main(int argc, char **argv) {
             return 1;
         }
         /* A few body pumps so stream mounts show a sample; sourcetable drains. */
+        int response_ok = 1;
         if (cli.parser.kind == SQNT_KIND_SOURCETABLE) {
-            sqnt_client_drain_body(&cli);
+            int drained = sqnt_client_drain_body(&cli);
             SqntSourcetable st;
             int n = sqnt_parse_sourcetable((const char *)body, cli.parser.body_len, &st);
+            response_ok = drained == 0 || st.complete;
             printf("ntrip status=%d kind=sourcetable entries=%d complete=%d\n", cli.parser.status, n,
                    st.complete);
             for (int k = 0; k < st.n && k < 8; k++)
                 printf("  STR %s %s %s\n", st.entry[k].mount, st.entry[k].format, st.entry[k].nav_system);
         } else {
             for (int k = 0; k < 8 && !cli.eof; k++) {
-                if (sqnt_client_pump(&cli) < 0) break;
+                if (sqnt_client_pump(&cli) < 0) {
+                    response_ok = cli.parser.body_len > 0;
+                    break;
+                }
             }
             printf("ntrip status=%d kind=%d icy=%d body=%zu\n", cli.parser.status, cli.parser.kind,
                    cli.parser.icy, cli.parser.body_len);
         }
+        if (!response_ok) fprintf(stderr, "squirrelgnss: %s\n", cli.err);
         sqnt_client_close(&cli);
-        return cli.parser.status == 200 ? 0 : 1;
+        return response_ok && cli.parser.status == 200 ? 0 : 1;
     }
     if (!strcmp(cmd, "guide")) {
         SqgGeodetic here, target;

@@ -18,9 +18,14 @@ make -C squirrelkbdcfg test
 | Command | Purpose |
 |---------|---------|
 | `show [--iface FILE]` | Print layout matrix from interface fixture |
+| `layout-swap [--iface FILE] KEY1 KEY2 CONFIG` | Swap two named keys and export the edited matrix as SQKB1 |
 | `cfg-write FILE` | Write Soft firmware-config blob from current iface |
 | `cfg-read FILE` | Reload Soft config blob and verify round-trip |
 | `demo` | show + write/read temp cfg |
+
+For example, `./build/squirrelkbdcfg layout-swap A ENT build/swapped.sqkb`
+starts from the default 60% fixture. Pass the output back as `--iface FILE`
+to inspect it with `show` or make another swap. This edits a host config file.
 
 ## Related
 

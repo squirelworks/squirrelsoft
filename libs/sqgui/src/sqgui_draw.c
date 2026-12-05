@@ -1,7 +1,9 @@
 /* libs/sqgui: canvas, primitives, text and theme (original code). */
 #include "sqgui.h"
 
+#ifndef SQGUI_FREESTANDING
 #include <stdio.h>
+#endif
 
 #include "font5x7.inc"
 
@@ -213,6 +215,8 @@ int sqg_text(sqg_canvas *c, int x, int y, const char *s, uint32_t argb, int scal
         scale = 1;
     int cx = x, widest = 0;
     for (const unsigned char *p = (const unsigned char *)s; *p; p++) {
+        if (*p == '\r' && p[1] == '\n')
+            continue;
         if (*p == '\n') {
             if (cx - x > widest)
                 widest = cx - x;
@@ -240,6 +244,8 @@ int sqg_text_width(const char *s, int scale)
         scale = 1;
     int n = 0, widest = 0;
     for (const unsigned char *p = (const unsigned char *)s; *p; p++) {
+        if (*p == '\r' && p[1] == '\n')
+            continue;
         if (*p == '\n') {
             if (n > widest)
                 widest = n;
@@ -285,6 +291,7 @@ void sqg_bevel(sqg_canvas *c, sqg_rect r, int sunken, int fill, const sqg_theme 
     sqg_vline(c, x1 - 1, r.y + 1, y1 - 1, br2);
 }
 
+#ifndef SQGUI_FREESTANDING
 int sqg_write_ppm(const sqg_canvas *c, const char *path)
 {
     FILE *f = fopen(path, "wb");
@@ -299,6 +306,7 @@ int sqg_write_ppm(const sqg_canvas *c, const char *path)
         }
     return fclose(f) == 0 ? 0 : -1;
 }
+#endif
 
 uint32_t sqg_hash(const sqg_canvas *c)
 {

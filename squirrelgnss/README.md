@@ -155,7 +155,7 @@ make test
 ./build/squirrelgnss receiver demo.ubx --iono-free                 # ... read back and solved
 ./build/squirrelgnss ntrip-synth                                   # offline loopback NTRIP (+ RTCM decode)
 ./build/squirrelgnss rtcm-synth                                    # offline RTCM3 frame build/decode
-# ./build/squirrelgnss ntrip caster.example:2101 NEAR --user demo --pass none   # live (not CI)
+# ./build/squirrelgnss ntrip caster.example:2101 NEAR              # unauthenticated live TCP
 ```
 
 `receiver` prints the receiver's NMEA fixes until raw epochs arrive (always

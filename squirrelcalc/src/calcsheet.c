@@ -687,6 +687,8 @@ int calc_sheet_load_csv(CalcSheet *s, const char *csv) {
     calc_sheet_init(s);
     int r = 0, c = 0, set = 0, lost = 0;
     const char *p = csv;
+    /* Spreadsheet exporters may put a UTF-8 signature before the first field. */
+    if (strncmp(p, "\xEF\xBB\xBF", 3) == 0) p += 3;
     while (*p) {
         char field[CALC_CELL_LEN * 2];
         size_t n = 0;

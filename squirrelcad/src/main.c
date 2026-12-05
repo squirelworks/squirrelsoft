@@ -45,7 +45,8 @@ static SqcSession session; /* two drawings: not on the stack */
 
 /* Commands from a script, or typed at "Command:". The drawing is opened (or
  * started when the file does not exist yet) and saved when the input ends
- * or at QUIT, if it changed. A failing command in a script stops it. */
+ * or at QUIT, if it changed. A command or read error stops a script without
+ * automatically saving the drawing. */
 static int run(int argc, char **argv) {
     if (argc < 3 || argc > 4) return usage(), 2;
     sqc_session_init(&session, argv[2]);
@@ -65,6 +66,7 @@ static int run(int argc, char **argv) {
         return 1;
     }
     int interactive = argc == 3 && isatty(0);
+    const char *source = argc == 4 ? argv[3] : "stdin";
     char line[1024], out[8192];
     int ln = 0, rc = 0;
     for (;;) {
@@ -72,14 +74,20 @@ static int run(int argc, char **argv) {
             fputs("Command: ", stdout);
             fflush(stdout);
         }
-        if (!fgets(line, sizeof line, in)) break;
+        char *read = fgets(line, sizeof line, in);
+        if (ferror(in)) {
+            fprintf(stderr, "%s:%d: read error\n", source, ln + 1);
+            rc = 1;
+            break;
+        }
+        if (!read) break;
         ln++;
         int r = sqc_exec(&session, line, out, sizeof out);
         if (r == SQC_CMD_QUIT) break;
         if (r == SQC_CMD_ERROR) {
             if (interactive) printf("%s\n", out);
             else {
-                fprintf(stderr, "%s:%d: %s\n", argc == 4 ? argv[3] : "stdin", ln, out);
+                fprintf(stderr, "%s:%d: %s\n", source, ln, out);
                 rc = 1;
                 break;
             }
@@ -105,12 +113,8 @@ static int plot(int argc, char **argv) {
         fprintf(stderr, "cannot read %s\n", argv[2]);
         return 1;
     }
-    char line[1024] = "PLOT", out[256];
-    for (int i = 3; i < argc; i++) {
-        size_t at = strlen(line);
-        snprintf(line + at, sizeof line - at, " %s", argv[i]);
-    }
-    int r = sqc_exec(&session, line, out, sizeof out);
+    char out[256];
+    int r = sqc_plot_command(&session.dwg, argv[3], argc - 4, argv + 4, out, sizeof out);
     printf("%s\n", out);
     return r == SQC_CMD_OK ? 0 : 1;
 }

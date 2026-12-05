@@ -108,6 +108,29 @@ if [ ! -x "$tool" ]; then
 fi
 
 appimage_out="$out/$stem-linux-$arch.AppImage"
+write_fallback() {
+  {
+    cat <<'EOF'
+#!/bin/sh
+# Portable fallback when appimagetool is unavailable.
+set -e
+TMP=$(mktemp -d)
+trap 'rm -rf -- "$TMP"' 0
+ARCHIVE=$(awk '/^__ARCHIVE__$/ {print NR+1; exit 0}' "$0")
+tail -n+"$ARCHIVE" "$0" | tar -xzf - -C "$TMP"
+set -- "$TMP"/*.AppDir "$@"
+appdir=$1
+shift
+"$appdir/AppRun" "$@"
+exit 0
+__ARCHIVE__
+EOF
+    tar -C "$workdir" -czf - "$(basename "$appdir")"
+  } > "$appimage_out"
+  chmod +x "$appimage_out"
+  echo "$appimage_out"
+}
+
 if [ -x "$tool" ]; then
   (
     cd "$workdir"
@@ -119,26 +142,10 @@ if [ -x "$tool" ]; then
       echo "appimagetool failed; writing a portable AppDir tarball instead" >&2
       cat "$workdir/ai.err" >&2 || true
       tar -C "$workdir" -czf "$out/$stem-linux-$arch.AppDir.tar.gz" "$(basename "$appdir")"
-      # Still emit a runnable pseudo-AppImage: self-extracting shell + tar.
-      {
-        printf '#!/bin/sh\n# Portable fallback when appimagetool is unavailable.\n'
-        printf 'set -e\nTMP=$(mktemp -d)\nARCHIVE=$(awk "/^__ARCHIVE__/ {print NR+1; exit 0}" "$0")\n'
-        printf 'tail -n+"$ARCHIVE" "$0" | tar -xz -C "$TMP"\n'
-        printf 'exec "$TMP/%s/AppRun" "$@"\n__ARCHIVE__\n' "$(basename "$appdir")"
-        tar -C "$workdir" -cz "$(basename "$appdir")"
-      } > "$appimage_out"
-      chmod +x "$appimage_out"
-      echo "$appimage_out"
+      write_fallback
     fi
   )
 else
   echo "appimagetool not downloaded; writing portable AppImage shell bundle" >&2
-  {
-    printf '#!/bin/sh\nset -e\nTMP=$(mktemp -d)\nARCHIVE=$(awk "/^__ARCHIVE__/ {print NR+1; exit 0}" "$0")\n'
-    printf 'tail -n+"$ARCHIVE" "$0" | tar -xz -C "$TMP"\n'
-    printf 'exec "$TMP/%s/AppRun" "$@"\n__ARCHIVE__\n' "$(basename "$appdir")"
-    tar -C "$workdir" -cz "$(basename "$appdir")"
-  } > "$appimage_out"
-  chmod +x "$appimage_out"
-  echo "$appimage_out"
+  write_fallback
 fi

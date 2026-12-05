@@ -8,6 +8,14 @@ fail() { echo "FAIL: $*" >&2; exit 1; }
 $P --help | grep -q -- "--freecell" || fail "--help"
 $P --bogus >/dev/null 2>&1; [ $? -eq 2 ] || fail "unknown option should exit 2"
 $P --seed x --show >/dev/null 2>&1; [ $? -eq 2 ] || fail "a bad seed should exit 2"
+for seed in -1 4294967296; do
+    $P --seed "$seed" --show >/dev/null 2>&1
+    [ $? -eq 2 ] || fail "out-of-range seed $seed should exit 2"
+done
+for seed in 0 4294967295; do
+    out=$($P --mines small --seed "$seed" --show) || fail "boundary seed $seed"
+    echo "$out" | grep -q " field $seed " || fail "boundary seed $seed was changed"
+done
 
 # a deal is its seed: the same twice, another for another
 a=$($P --seed 42 --show) || fail "show"
@@ -26,6 +34,17 @@ echo "$out" | grep -q "score 15  moves 1" || fail "score and moves: $out"
 out=$($P --freecell --seed 7 --do "move t8 c1" --do "move t7 c2" --show) || fail "FreeCell"
 echo "$out" | grep -q "C: 7D JD -- --" || fail "the cells: $out"
 
+# Every game selector overrides the previous one.
+out=$($P --mines small --freecell --seed 7 --do "move t8 c1" --show) || fail "FreeCell after Mines"
+echo "$out" | grep -q "^FreeCell  seed 7" || fail "last selector was FreeCell: $out"
+echo "$out" | grep -q "C: 7D -- -- --" || fail "mixed selectors sent the move to the wrong game: $out"
+out=$($P --hearts --klondike3 --show) || fail "Klondike draw 3 after Hearts"
+echo "$out" | grep -q "^Klondike, draw 3" || fail "last selector was Klondike draw 3: $out"
+out=$($P --tiles cross --klondike --show) || fail "Klondike after Tiles"
+echo "$out" | grep -q "^Klondike, draw 1" || fail "last selector was Klondike: $out"
+out=$($P --freecell --mines small --show) || fail "Mines after FreeCell"
+echo "$out" | grep -q "^Mines " || fail "last selector was Mines: $out"
+
 # errors: exit 1 with why, and where in a script
 err=$($P --seed 42 --do "move t1 f1" 2>&1); [ $? -eq 1 ] || fail "a move the rules refuse should exit 1"
 echo "$err" | grep -q "move t1 f1: the rules do not allow that move" || fail "refused move message: $err"
@@ -33,6 +52,17 @@ printf 'draw\njump\n' > "$B/bad.txt"
 err=$($P --script "$B/bad.txt" 2>&1); [ $? -eq 1 ] || fail "a bad script should exit 1"
 echo "$err" | grep -q "bad.txt:2: jump: unknown" || fail "bad script line: $err"
 $P --script "$B/no-such.txt" >/dev/null 2>&1; [ $? -eq 1 ] || fail "a missing script should exit 1"
+printf '%511sdraw\n' '' > "$B/long-script.txt"
+err=$($P --script "$B/long-script.txt" 2>&1); [ $? -eq 1 ] || fail "oversized line should exit 1"
+echo "$err" | grep -q "long-script.txt:1: script line too long" || fail "oversized line diagnostic"
+printf '#%600sjump\r\ndraw' '' > "$B/long-comment.txt"
+$P --script "$B/long-comment.txt" --show >/dev/null || fail "long comment and final command without newline"
+printf '%600s# comment\000\n%600s\ndraw\n' '' '' > "$B/indented-comment.txt"
+out=$($P --script "$B/indented-comment.txt" --show) || fail "indented comment and blank line"
+echo "$out" | grep -q "moves 1" || fail "comment consumed the following command"
+printf 'draw\000jump\n' > "$B/nul-script.txt"
+err=$($P --script "$B/nul-script.txt" 2>&1); [ $? -eq 1 ] || fail "NUL in command should exit 1"
+echo "$err" | grep -q "nul-script.txt:1: NUL byte in script command" || fail "NUL diagnostic"
 
 # Mines: the first square is clear, the same field for the same number
 out=$($P --mines small --seed 3 --do "open 4 4" --show) || fail "mines"

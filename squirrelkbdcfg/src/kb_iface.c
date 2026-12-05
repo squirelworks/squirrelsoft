@@ -98,5 +98,23 @@ int kb_iface_load(const char *path, KbIface *out, char *err, int errlen)
             snprintf(err, errlen, "incomplete iface");
         return -1;
     }
+    for (int i = 0; i < out->nkeys; i++) {
+        const KbKey *key = &out->keys[i];
+        if (key->row < 0 || key->row >= out->rows || key->col < 0 || key->col >= out->cols) {
+            if (err && errlen > 0)
+                snprintf(err, errlen, "key %s: cell %d,%d outside %dx%d matrix",
+                         key->name, key->row, key->col, out->rows, out->cols);
+            return -1;
+        }
+        for (int j = 0; j < i; j++) {
+            const KbKey *other = &out->keys[j];
+            if (key->row == other->row && key->col == other->col) {
+                if (err && errlen > 0)
+                    snprintf(err, errlen, "keys %s and %s share matrix cell %d,%d",
+                             other->name, key->name, key->row, key->col);
+                return -1;
+            }
+        }
+    }
     return 0;
 }

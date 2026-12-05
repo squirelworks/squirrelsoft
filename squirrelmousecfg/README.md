@@ -19,11 +19,23 @@ make -C squirrelmousecfg test
 | Command | Purpose |
 |---------|---------|
 | `show [--iface FILE]` | Print DPI steps/profile and button map from fixture |
-| `dpi-set CPI` | Select active DPI from known steps (or add then select) |
-| `button-map PHYS ACT` | Remap physical button (`left`/`right`/`middle`/`side1`/`side2`) |
+| `dpi-set CPI [--iface FILE] [--out NEW_FILE]` | Select or add a DPI step and optionally export the edited profile |
+| `button-map PHYS ACT [--iface FILE] [--out NEW_FILE]` | Remap a physical button and optionally export the edited profile |
 | `cfg-write FILE` | Write Soft mouse-config blob |
 | `cfg-read FILE` | Reload Soft config blob and verify round-trip |
 | `demo` | show + dpi/button edits + write/read temp cfg |
+
+From the `squirrelmousecfg` directory, use the first edited SQMS1 profile
+as the input to the second edit:
+
+```sh
+./build/squirrelmousecfg dpi-set 1600 --out build/dpi.sqms
+./build/squirrelmousecfg button-map side1 forward --iface build/dpi.sqms --out build/remapped.sqms
+./build/squirrelmousecfg show --iface build/remapped.sqms
+```
+
+Choose a new path for each `--out`. Omitting it previews the edit without
+writing a file.
 
 ## Related
 
