@@ -40,7 +40,7 @@ comes back with its cells. Anything unread is counted as `skipped`.
   drawn nor snapped to)
 - Cells: element groups placed with scale and rotation, cells of cells. The
   members become the definition: they are drawn only where the cell is placed
-- Reference attachments: other designs shown and snapped to, moved and scaled
+- Reference attachments: display and snap to other designs with `--load-refs`
 - Accu-style snaps: endpoint, midpoint, centre, intersection, keypoint
   (vertices, solid and cell origins) and nearest
 - AccuDraw-style keyins: `xy=x,y[,z]`, `dl=dx,dy[,dz]`, `di=dist,angle`
@@ -57,6 +57,11 @@ comes back with its cells. Anything unread is counted as `skipped`.
 
 One view at a time on `libs/sqgui` (SDL2; without SDL2 only `--snapshot`
 works), with a toolbar and a `Keyin:` line.
+
+Opening a drawing with `gui` or `snap` leaves its saved references unloaded.
+Use `list` to inspect their paths. Pass `--load-refs` to load them when you
+trust the drawing and its paths. `attach` still takes a file you name
+directly and keeps the attachment in the drawing.
 
 - **Top**, **Front**, **Right** and **Iso** views of everything the design
   draws: levels, placed cells and references, solids as their edges. The

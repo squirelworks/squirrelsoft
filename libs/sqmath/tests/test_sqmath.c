@@ -359,6 +359,9 @@ static void test_numeric(void) {
     CHECK(sqm_parse("tan(x)", &ex, NULL) == SQM_OK && sqm_compile(&ex, XY, 2, &prog) == SQM_OK);
     n = sqm_roots(&prog, v, 0, 0.5, 6, 500, roots, 8);
     CHECK(n == 1 && fabs(roots[0] - 3.14159265358979323846) < 1e-12);
+    CHECK(sqm_parse("1/x", &ex, NULL) == SQM_OK && sqm_compile(&ex, XY, 2, &prog) == SQM_OK);
+    r = 42;
+    CHECK(sqm_solve(&prog, v, 0, -1, 1, &r) == -1 && r == 42);
     CHECK(sqm_parse("x - y", &ex, NULL) == SQM_OK && sqm_compile(&ex, XY, 2, &prog) == SQM_OK);
     v[1] = 0.25; /* the other slot keeps its value */
     CHECK(sqm_solve(&prog, v, 0, -1, 1, &r) == SQM_OK && fabs(r - 0.25) < 1e-15);

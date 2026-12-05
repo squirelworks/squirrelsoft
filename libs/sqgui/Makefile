@@ -6,6 +6,7 @@ CC ?= gcc
 CFLAGS ?= -std=c11 -Wall -Wextra -O2
 CFLAGS += -Iinclude
 AR ?= ar
+NM ?= nm
 PYTHON ?= python3
 BUILD = build
 
@@ -16,7 +17,7 @@ GOLDEN = 0x201dc427
 
 CORE = $(BUILD)/sqgui_draw.o $(BUILD)/sqgui_ui.o
 
-.PHONY: all test font-check clean
+.PHONY: all test font-check freestanding-check clean
 
 all: $(BUILD)/libsqgui.a $(if $(HAS_SDL),$(BUILD)/sqgui_sdl.o $(BUILD)/sqgui_demo)
 
@@ -44,7 +45,14 @@ $(BUILD)/test_sqgui: tests/test_sqgui.c $(BUILD)/libsqgui.a
 font-check:
 	$(PYTHON) -I tools/mkfont.py --check
 
-test: $(BUILD)/test_sqgui font-check
+$(BUILD)/sqgui_draw_freestanding.o: src/sqgui_draw.c src/font5x7.inc include/sqgui.h | $(BUILD)
+	$(CC) $(CFLAGS) -ffreestanding -DSQGUI_FREESTANDING -c src/sqgui_draw.c -o $@
+
+freestanding-check: $(BUILD)/sqgui_draw_freestanding.o
+	@symbols=$$($(NM) -u $<) && \
+		! printf '%s\n' "$$symbols" | grep -E 'fopen|fprintf|fwrite|fclose'
+
+test: $(BUILD)/test_sqgui font-check freestanding-check
 	$(BUILD)/test_sqgui $(BUILD)/panel.ppm
 	@if [ -n "$(HAS_SDL)" ]; then \
 		$(MAKE) $(BUILD)/sqgui_demo && \

@@ -51,9 +51,8 @@ int sqsound_write_spectrogram_svg(const char *path, const double *x, size_t n, d
     fprintf(f, "<rect width=\"100%%\" height=\"100%%\" fill=\"#0b1020\"/>\n");
     for (size_t t = 0; t < nframes; t++) {
         for (int y = 0; y < H; y++) {
-            size_t k = (size_t)((double)y / (double)H * (double)(nb - 1));
-            /* low freq at bottom */
-            k = (nb - 1) - k;
+            /* Map the first and last rows to Nyquist and DC respectively. */
+            size_t k = H > 1 ? (size_t)((double)(H - 1 - y) * (double)(nb - 1) / (H - 1)) : 0;
             double v = mag[t * nb + k] / maxv;
             double db = 20.0 * log10(v + 1e-12);
             if (db < -80.0) db = -80.0;

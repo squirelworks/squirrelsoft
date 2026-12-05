@@ -117,4 +117,51 @@ err=$($P "$B/cut.png" --snapshot "$B/snap2.ppm" 2>&1); [ $? -eq 1 ] || fail "a c
 echo "$err" | grep -q "a PNG cut short" || fail "cut PNG message: $err"
 $P "$B/no-such.bmp" --snapshot "$B/snap2.ppm" >/dev/null 2>&1; [ $? -eq 1 ] || fail "a missing file should exit 1"
 $P --new 10x10 --save "$B/no-such-dir/x.bmp" >/dev/null 2>&1; [ $? -eq 1 ] || fail "an unwritable file should exit 1"
+
+save_dir="$B/replace-image"
+mkdir -p "$save_dir/blocked.bmp" || fail "save test setup"
+cp "$B/a.bmp" "$save_dir/image.bmp" || fail "save test setup"
+"$P" "$B/t.bmp" --save "$save_dir/image.bmp" || fail "replace an existing image"
+cmp -s "$B/t.bmp" "$save_dir/image.bmp" || fail "replacement has wrong image bytes"
+"$P" --new 10x10 --save "$save_dir/blocked.bmp" >/dev/null 2>&1
+[ $? -eq 1 ] && [ -d "$save_dir/blocked.bmp" ] || fail "save should preserve a directory destination"
+case "$(uname -s)" in
+Linux|Darwin|FreeBSD)
+    links=$(mktemp -d "$save_dir/links.XXXXXX") || fail "link test setup"
+    ln -s ../image.bmp "$links/existing.bmp" || fail "existing link setup"
+    "$P" "$B/a.bmp" --save "$links/existing.bmp" || fail "save through a relative link"
+    [ -L "$links/existing.bmp" ] || fail "save replaced the symlink"
+    cmp -s "$B/a.bmp" "$save_dir/image.bmp" || fail "save did not update the symlink target"
+    ln -s new.bmp "$links/dangling.bmp" || fail "dangling link setup"
+    "$P" "$B/t.bmp" --save "$links/dangling.bmp" || fail "save through a dangling link"
+    [ -L "$links/dangling.bmp" ] || fail "save replaced the dangling symlink"
+    cmp -s "$B/t.bmp" "$links/new.bmp" || fail "save did not create the symlink target"
+    cp "$B/a.bmp" "$links/read-only.bmp" || fail "read-only image setup"
+    chmod a-w "$links/read-only.bmp" || fail "read-only image setup"
+    if [ ! -w "$links/read-only.bmp" ]; then
+        [ -w "$links" ] || fail "read-only test needs a writable parent"
+        "$P" "$B/t.bmp" --save "$links/read-only.bmp" >/dev/null 2>&1
+        [ $? -eq 1 ] || fail "save should refuse a read-only destination"
+        cmp -s "$B/a.bmp" "$links/read-only.bmp" || fail "save changed the read-only image"
+    fi
+    ;;
+esac
+if [ "$(uname -s)" = Linux ]; then
+    (
+        trap '' XFSZ || exit 97
+        ulimit -f 0 || exit 98
+        "$P" --new 10x10 --save "$links/existing.bmp"
+    ) >/dev/null 2>&1
+    [ $? -eq 1 ] || fail "a short write should exit 1"
+    [ -L "$links/existing.bmp" ] || fail "a short write replaced the symlink"
+    cmp -s "$B/a.bmp" "$save_dir/image.bmp" || fail "a short write damaged the existing image"
+fi
+for leftover in "$save_dir"/.sqpaint-*.tmp; do
+    [ ! -e "$leftover" ] || fail "failed save left a temporary image"
+done
+if [ -n "${links:-}" ]; then
+    for leftover in "$links"/.sqpaint-*.tmp; do
+        [ ! -e "$leftover" ] || fail "save through a symlink left a temporary image"
+    done
+fi
 echo "squirrelpaint cli ok"

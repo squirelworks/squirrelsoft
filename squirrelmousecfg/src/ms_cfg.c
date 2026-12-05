@@ -3,6 +3,12 @@
 #include <stdio.h>
 #include <string.h>
 
+#ifdef _WIN32
+#include <fcntl.h>
+#include <io.h>
+#include <sys/stat.h>
+#endif
+
 int ms_cfg_from_iface(const MsIface *m, MsCfg *cfg)
 {
     if (!m || !cfg)
@@ -24,13 +30,28 @@ int ms_cfg_from_iface(const MsIface *m, MsCfg *cfg)
     return 0;
 }
 
-int ms_cfg_write(const char *path, const MsCfg *cfg)
+static int write_config(const char *path, const MsCfg *cfg, int exclusive)
 {
     FILE *f;
     int i;
     if (!path || !cfg)
         return -1;
-    f = fopen(path, "w");
+#ifdef _WIN32
+    if (exclusive) {
+        int fd = _open(path, _O_WRONLY | _O_CREAT | _O_EXCL | _O_TEXT, _S_IREAD | _S_IWRITE);
+        if (fd < 0)
+            return -1;
+        f = _fdopen(fd, "w");
+        if (!f) {
+            _close(fd);
+            remove(path);
+        }
+    } else {
+        f = fopen(path, "w");
+    }
+#else
+    f = fopen(path, exclusive ? "wx" : "w");
+#endif
     if (!f)
         return -1;
     fprintf(f, "%s\n", MS_CFG_MAGIC);
@@ -46,8 +67,22 @@ int ms_cfg_write(const char *path, const MsCfg *cfg)
         fprintf(f, "dpi_step: %d\n", cfg->dpi_steps[i]);
     for (i = 0; i < cfg->nmap; i++)
         fprintf(f, "button %s: %s\n", cfg->map[i].physical, cfg->map[i].action);
-    fclose(f);
-    return 0;
+    int failed = ferror(f);
+    if (fclose(f) != 0)
+        failed = 1;
+    if (failed && exclusive)
+        remove(path);
+    return failed ? -1 : 0;
+}
+
+int ms_cfg_write(const char *path, const MsCfg *cfg)
+{
+    return write_config(path, cfg, 0);
+}
+
+int ms_cfg_create(const char *path, const MsCfg *cfg)
+{
+    return write_config(path, cfg, 1);
 }
 
 int ms_cfg_read(const char *path, MsCfg *cfg, char *err, int errlen)

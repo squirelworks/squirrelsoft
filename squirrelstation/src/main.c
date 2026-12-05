@@ -26,12 +26,12 @@ static void usage(void) {
     puts("  squirrelstation attach <file> <ref.sqdgn> [dx,dy,dz [scale]]");
     puts("  squirrelstation list <file>");
     puts("  squirrelstation measure <file> id               (length, area, volume)");
-    puts("  squirrelstation snap <file> P [tol]             (with references)");
+    puts("  squirrelstation snap <file> P [tol] [--load-refs]");
     puts("  squirrelstation convert <in> <out>              (.sqdgn <-> .sqdgnb)");
     puts("  squirrelstation import-dxf <out.sqdgn> <in.dxf>   # MicroStation bridge");
     puts("  squirrelstation export-dxf <in.sqdgn> <out.dxf>");
     puts("  squirrelstation probe <file>                     # detect dxf/dgn/sqdgn");
-    puts("  squirrelstation gui <file|in.dxf> [--view top|front|right|iso] [--snapshot out.ppm] [--frames N]");
+    puts("  squirrelstation gui <file|in.dxf> [--view top|front|right|iso] [--snapshot out.ppm] [--frames N] [--load-refs]");
     puts("Drawing commands take --level NAME (default: the first level).");
     puts("");
     puts("MicroStation .dgn: export DXF from MicroStation, then import-dxf.");
@@ -49,6 +49,19 @@ static int load(SqsDesign *dd, const char *path) {
         return -1;
     }
     return 0;
+}
+
+static int load_saved_refs(const SqsDesign *dd, const SqsDesign *refs[SQS_MAX_REFS], int allow) {
+    if (!allow) {
+        if (dd->ref_count)
+            fprintf(stderr, "Saved references were not opened. Use --load-refs only for a trusted drawing.\n");
+        return 0;
+    }
+    for (int i = 0; i < dd->ref_count; i++) {
+        if (load(&refd[i], dd->refs[i].path) == 0) refs[i] = &refd[i];
+        else fprintf(stderr, "reference %s not loaded\n", dd->refs[i].path);
+    }
+    return dd->ref_count;
 }
 
 static int save(const SqsDesign *dd, const char *path) {
@@ -110,14 +123,15 @@ static int done(int id, const char *what, const char *path) {
 }
 
 /* The window. A DXF is imported and saves next to it as .sqdgn; a missing
- * file starts a new design there. References are loaded for display and
- * snaps. --snapshot draws two frames off screen into a PPM instead. */
+ * file starts a new design there. --snapshot draws two frames off screen
+ * into a PPM instead. */
 static int gui(int argc, char **argv) {
     if (argc < 3) return usage(), 1;
     const char *path = argv[2], *snapshot = NULL;
-    int frames = 0, view = SQS_VIEW_TOP;
+    int frames = 0, view = SQS_VIEW_TOP, allow_refs = 0;
     for (int i = 3; i < argc; i++) {
         if (strcmp(argv[i], "--snapshot") == 0 && i + 1 < argc) snapshot = argv[++i];
+        else if (strcmp(argv[i], "--load-refs") == 0) allow_refs = 1;
         else if (strcmp(argv[i], "--frames") == 0 && i + 1 < argc) frames = atoi(argv[++i]);
         else if (strcmp(argv[i], "--view") == 0 && i + 1 < argc) {
             const char *v = argv[++i];
@@ -141,14 +155,10 @@ static int gui(int argc, char **argv) {
         }
     }
     static const SqsDesign *refs[SQS_MAX_REFS];
-    for (int i = 0; i < d.ref_count; i++) {
-        if (load(&refd[i], d.refs[i].path) == 0) refs[i] = &refd[i];
-        else fprintf(stderr, "reference %s not loaded\n", d.refs[i].path);
-    }
     static SqsGui g;
     sqs_gui_init(&g, &d, save_as);
     g.refs = refs;
-    g.nrefs = d.ref_count;
+    g.nrefs = load_saved_refs(&d, refs, allow_refs);
     g.view = view;
     if (!snapshot) return sqs_gui_run(&g, frames);
     enum { W = 1000, H = 700 };
@@ -415,14 +425,13 @@ int main(int argc, char **argv) {
     }
     if (strcmp(cmd, "snap") == 0) {
         double tol = 1.0;
-        if (na < 1 || points(a, 1, p)) return usage(), 1;
-        if (na >= 2) tol = atof(a[1]);
+        int allow_refs = na > 0 && strcmp(a[na - 1], "--load-refs") == 0;
+        if (allow_refs) na--;
+        if (na < 1 || na > 2 || points(a, 1, p)) return usage(), 1;
+        if (na == 2) tol = atof(a[1]);
         const SqsDesign *refs[SQS_MAX_REFS] = {0};
-        for (int i = 0; i < d.ref_count; i++) {
-            if (load(&refd[i], d.refs[i].path) == 0) refs[i] = &refd[i];
-            else fprintf(stderr, "reference %s not loaded\n", d.refs[i].path);
-        }
-        SqsSnapResult s = sqs_snap(&d, refs, d.ref_count, p[0], tol);
+        int nrefs = load_saved_refs(&d, refs, allow_refs);
+        SqsSnapResult s = sqs_snap(&d, refs, nrefs, p[0], tol);
         if (s.kind == SQS_SNAP_NONE) {
             puts("snap=none");
             return 0;

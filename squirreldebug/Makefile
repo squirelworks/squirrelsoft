@@ -19,7 +19,7 @@ endif
 # The core: no allocation, no stdio (it goes to Squirrel OS/2 as it is)
 CORE_NAMES = rsp x86dis dbg stub
 CORE = $(CORE_NAMES:%=$(BUILD)/%.o)
-OBJ = $(CORE) $(BUILD)/dbggui.o $(BUILD)/link.o
+OBJ = $(CORE) $(BUILD)/dbggui.o $(BUILD)/dbg_display.o $(BUILD)/link.o
 HDR = $(wildcard include/*.h) $(SQGUI)/include/sqgui.h
 SQGUI_LIB = $(SQGUI)/build/libsqgui.a
 LIBS = $(SQGUI_SDL) $(SQGUI_LIB)
