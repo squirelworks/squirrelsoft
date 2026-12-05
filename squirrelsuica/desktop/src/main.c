@@ -3,6 +3,10 @@
  * from a PC/SC contactless reader (Sony RC-S300 and other CCID readers), from a
  * PaSoRi RC-S380 over USB (libusb), or replayed from squirrel-felica-dump/1
  * files from SquirrelSuicaAnalysis. */
+#if defined(__linux__) && !defined(_POSIX_C_SOURCE)
+#define _POSIX_C_SOURCE 200809L
+#endif
+
 #include "sqcard.h"
 #include "sqgui.h"
 #include "sqcsv.h"
@@ -18,6 +22,8 @@
 #ifdef _WIN32
 #include <fcntl.h>
 #include <io.h>
+#elif defined(__linux__)
+#include <unistd.h>
 #endif
 
 #ifndef SQS_VERSION
@@ -42,8 +48,8 @@ static void usage(FILE *f) {
             "  --usb             use a PaSoRi RC-S380 over USB (libusb), not PC/SC\n"
             "  --reader NAME     use the reader whose name contains NAME (default: the first with a card)\n"
             "  --wait SECS       how long to wait for a card (default 10)\n"
-            "  --stations CSV    station table (default: data/StationCode.csv next to the program\n"
-            "                    or its parent, or $SQUIRRELSUICA_STATIONS)\n"
+            "  --stations CSV    station table (default: $SQUIRRELSUICA_STATIONS, local data,\n"
+            "                    or the installed package's data)\n"
             "\n"
             "PC/SC readers need pcscd on Linux (sudo apt install pcscd libpcsclite-dev).\n"
             "RC-S380 needs libusb (sudo apt install libusb-1.0-0-dev); real-hardware checks are\n"
@@ -96,7 +102,7 @@ typedef struct {
 } Stations;
 
 static void load_stations(Stations *st, const char *explicit_path, const char *argv0) {
-    char cand[4][1024];
+    char cand[5][1024];
     int nc = 0;
     if (explicit_path) {
         snprintf(cand[nc++], sizeof cand[0], "%s", explicit_path);
@@ -112,6 +118,21 @@ static void load_stations(Stations *st, const char *explicit_path, const char *a
         const char *dir = slash ? argv0 : ".";
         snprintf(cand[nc++], sizeof cand[0], "%.*s/data/StationCode.csv", dl, dir);
         snprintf(cand[nc++], sizeof cand[0], "%.*s/../data/StationCode.csv", dl, dir);
+        snprintf(cand[nc++], sizeof cand[0], "%.*s/../Resources/data/StationCode.csv", dl, dir);
+#ifdef __linux__
+        /* PATH searches may leave argv[0] without an executable directory. */
+        char resolved[sizeof cand[0]];
+        ssize_t len = readlink("/proc/self/exe", resolved, sizeof resolved - 1);
+        if (len > 0 && len < (ssize_t)(sizeof resolved - 1)) {
+            resolved[len] = 0;
+            slash = strrchr(resolved, '/');
+            if (slash) {
+                dir = resolved;
+                dl = (int)(slash - resolved);
+            }
+        }
+#endif
+        snprintf(cand[nc++], sizeof cand[0], "%.*s/../share/doc/squirrelsuica/data/StationCode.csv", dl, dir);
     }
     for (int i = 0; i < nc; i++) {
         size_t len;
@@ -401,8 +422,8 @@ int main(int argc, char **argv) {
             }
         }
         int wrc = sqs_csv_write(out, card, st.rows, st.n, &opts);
-        if (csv_path) fclose(out);
-        if (wrc != 0) {
+        int flush_rc = csv_path ? fclose(out) : fflush(out);
+        if (wrc != 0 || flush_rc != 0) {
             fprintf(stderr, "CSV write failed\n");
             free(card);
             free(st.rows);

@@ -290,6 +290,10 @@ static void test_copy_csv(void) {
     CHECK(calc_sheet_load_csv(&t, buf) == 9 && !strcmp(t.text[2][1], "=A3*B2"));
     char tiny[10];
     CHECK(calc_sheet_save_csv(&s, 0, tiny, sizeof tiny) == n && strlen(tiny) == 9);
+    CHECK(calc_sheet_load_csv(&t, "\xEF\xBB\xBF" "42,7\n") == 2);
+    CHECK(t.kind[0][0] == CALC_CELL_NUMBER && !strcmp(t.text[0][0], "42"));
+    CHECK(calc_sheet_load_csv(&t, "\xEF\xBB\xBF" "\"x,y\",\"\xEF\xBB\xBF" "inside\"\n") == 2);
+    CHECK(!strcmp(t.text[0][0], "x,y") && !strcmp(t.text[0][1], "\xEF\xBB\xBF" "inside"));
     /* past H or row 50: loaded as far as it goes */
     CHECK(calc_sheet_load_csv(&s, "1,2,3,4,5,6,7,8,9\n") == -1 && s.kind[0][7] == CALC_CELL_NUMBER);
     char many[600] = "";
@@ -335,8 +339,17 @@ static void test_stats_more(void) {
     start = 0;
     width = 0.001;
     CHECK(calc_histogram(h, 10, &start, &width, cnt, 4) == 4); /* capped */
+    start = 0;
+    width = 1e-12;
+    const double narrow[] = {0, 1e-12, 4e-12, 1.0};
+    CHECK(calc_histogram(narrow, 4, &start, &width, cnt, 4) == 4);
+    CHECK(cnt[0] == 1 && cnt[1] == 1 && cnt[2] == 0 && cnt[3] == 1);
     const double nanv[] = {1, NAN};
     CHECK(calc_histogram(nanv, 2, &start, &width, cnt, 4) == -1 && calc_histogram(h, 0, &start, &width, cnt, 4) == -1);
+    start = 0;
+    width = 0;
+    const double unrepresentable[] = {-1e308, 1e308};
+    CHECK(calc_histogram(unrepresentable, 2, &start, &width, cnt, 4) == -1);
     start = 0;
     width = 0;
     const double big[] = {1003, 1017, 1042, 1088, 1091};

@@ -23,9 +23,11 @@ $(BUILD)/%.o: src/%.c include/sqgnss.h include/sqrinex.h include/sqrtk.h include
 		include/sqntrip.h include/sqrtcm.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 
+$(BUILD)/sqntrip_credentials.o: include/sqntrip_credentials.h
+
 $(BUILD)/squirrelgnss: src/main.c include/sqgnss.h include/sqrecv.h include/sqntrip.h \
-		include/sqrtcm.h $(OBJ) | $(BUILD)
-	$(CC) $(CFLAGS) src/main.c $(OBJ) -o $@ $(LDFLAGS)
+		include/sqntrip_credentials.h include/sqrtcm.h $(OBJ) $(BUILD)/sqntrip_credentials.o | $(BUILD)
+	$(CC) $(CFLAGS) src/main.c $(OBJ) $(BUILD)/sqntrip_credentials.o -o $@ $(LDFLAGS)
 
 $(BUILD)/test_sqgnss: tests/test_sqgnss.c tests/test_rinex.c tests/test_rtk.c tests/test_recv.c \
 		tests/test_ntrip.c tests/test_rtcm.c include/sqgnss.h include/sqntrip.h include/sqrtcm.h \
@@ -33,8 +35,12 @@ $(BUILD)/test_sqgnss: tests/test_sqgnss.c tests/test_rinex.c tests/test_rtk.c te
 	$(CC) $(CFLAGS) tests/test_sqgnss.c tests/test_rinex.c tests/test_rtk.c tests/test_recv.c \
 		tests/test_ntrip.c tests/test_rtcm.c $(OBJ) -o $@ $(LDFLAGS)
 
-test: $(BUILD)/test_sqgnss $(BUILD)/squirrelgnss test-jni
+$(BUILD)/test_ntrip_credentials: tests/test_ntrip_credentials.c $(BUILD)/sqntrip_credentials.o | $(BUILD)
+	$(CC) $(CFLAGS) $^ -o $@
+
+test: $(BUILD)/test_sqgnss $(BUILD)/test_ntrip_credentials $(BUILD)/squirrelgnss test-jni
 	$(BUILD)/test_sqgnss
+	$(BUILD)/test_ntrip_credentials
 	sh tests/cli_smoke.sh $(BUILD)
 
 # The Android JNI bridge built for this machine and driven from a JVM

@@ -1,4 +1,5 @@
 #include "sqdsp.h"
+#include "spectrogram.h"
 #include "synth.h"
 #include "wavio.h"
 
@@ -88,6 +89,29 @@ static void test_wav_roundtrip(void) {
     free(x);
 }
 
+static void test_spectrogram_dc(size_t fft, int height) {
+    const char *path = "build/sqdsp_spectrogram_test.svg";
+    double x[1024];
+    for (size_t i = 0; i < fft; i++) x[i] = 1;
+    expect(sqsound_write_spectrogram_svg(path, x, fft, 44100, fft, 0, SQDSP_WIN_RECT) == 0,
+           "write a one-frame DC spectrogram");
+    FILE *f = fopen(path, "r");
+    expect(f != NULL, "read the SVG spectrogram");
+    if (!f) return;
+    char line[160];
+    int top = -1, bottom = -1;
+    while (fgets(line, sizeof line, f)) {
+        int y, red;
+        if (sscanf(line, "<rect x=\"0\" y=\"%d\" width=\"1\" height=\"1\" fill=\"rgb(%d,", &y, &red) != 2)
+            continue;
+        if (y == 0) top = red;
+        if (y == height - 1) bottom = red;
+    }
+    fclose(f);
+    remove(path);
+    expect(top >= 0 && bottom > top, "DC is visible at the bottom of the spectrogram");
+}
+
 static void test_welch_and_linfit(void) {
     double fs = 4000.0;
     size_t n = 8192;
@@ -118,6 +142,8 @@ int main(void) {
     test_tone_peak();
     test_thd_harmonics();
     test_wav_roundtrip();
+    test_spectrogram_dc(8, 5);
+    test_spectrogram_dc(1024, 512);
     test_welch_and_linfit();
     if (failures) {
         fprintf(stderr, "%d failure(s)\n", failures);

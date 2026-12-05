@@ -5,8 +5,15 @@ G=${1:-build}/squirrelgnss
 fail() { echo "FAIL: $*" >&2; exit 1; }
 
 [ "$($G llh2ecef 0,0,0)" = "6378137.0000 0.0000 0.0000" ] || fail "llh2ecef"
+[ "$($G llh2ecef ' 0 , 0, 0 ')" = "6378137.0000 0.0000 0.0000" ] || fail "coordinate whitespace"
+for coord in 35,139,50oops 35,139,50,1 91,139,50 35,139,inf; do
+    $G llh2ecef "$coord" >/dev/null 2>&1
+    [ $? -eq 2 ] || fail "invalid geodetic coordinate $coord"
+done
 [ "$($G ecef2llh 0,0,6356752.314245)" = "90.0000000000 0.0000000000 0.0000" ] || fail "ecef2llh at the pole"
+$G ecef2llh 6378137,0,0,1 >/dev/null 2>&1; [ $? -eq 2 ] || fail "extra ECEF component"
 $G stakeout 35,139,50 35.001,139,50 | grep -q "N=110.9" || fail "stakeout"
+$G stakeout 35,139,50 35,139,nan >/dev/null 2>&1; [ $? -eq 2 ] || fail "non-finite stakeout coordinate"
 [ "$($G sky | wc -l)" -ge 8 ] || fail "sky"
 $G sky 89.9,0,0 | grep -q "^PRN" || fail "sky at the pole"
 out=$($G demo-track 3) || fail "demo-track exit"
@@ -62,6 +69,14 @@ out=$($G ntrip-synth) || fail "ntrip-synth exit: $out"
 echo "$out" | grep -q "^ntrip-synth ok status=200" || fail "ntrip-synth: $out"
 echo "$out" | grep -q "rtcm_frames=1 msg=1077 station=2001" || fail "ntrip-synth rtcm: $out"
 $G ntrip >/dev/null 2>&1; [ $? -eq 2 ] || fail "ntrip without HOST:PORT should exit 2"
+for obsolete in --user --pass; do
+    out=$($G ntrip 127.0.0.1:1 "$obsolete" ignored 2>&1)
+    [ $? -eq 2 ] || fail "obsolete credential flag should exit 2"
+    echo "$out" | grep -q 'use --credentials-stdin' || fail "obsolete credential migration message"
+done
+out=$($G ntrip 127.0.0.1:1 --credentials-stdin </dev/null 2>&1)
+[ $? -eq 2 ] || fail "authenticated plaintext ntrip should exit 2"
+echo "$out" | grep -q 'requires verified TLS' || fail "ntrip TLS preflight message"
 $G help | grep -q ntrip-synth || fail "help mentions ntrip-synth"
 # Offline RTCM3 skeleton: synthetic MSM + station ARP frames only.
 out=$($G rtcm-synth) || fail "rtcm-synth exit: $out"

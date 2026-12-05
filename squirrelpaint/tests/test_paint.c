@@ -745,6 +745,16 @@ static void test_files(void) {
     CHECK(read(strlen(p2), &w, &h, msg) == 0 && pic[0] == BLACK && pic[1] == WHITE);
     memcpy(buf, "P5\n1 1\n65535\n\x80\x00", 15);
     CHECK(read(15, &w, &h, msg) == 0 && pic[0] == 0xFF808080u);
+    static const char crlf_ppm[] = "P6\r\n2 1\r\n255\r\n\x0a\x20\x23\xff\x00\x00";
+    memcpy(buf, crlf_ppm, sizeof crlf_ppm - 1);
+    CHECK(read(sizeof crlf_ppm - 1, &w, &h, msg) == 0 &&
+          w == 2 && h == 1 && pic[0] == 0xFF0A2023u && pic[1] == RED);
+    static const char crlf_pgm[] = "P5\r\n1 1\r\n65535\r\n\x80\x00";
+    memcpy(buf, crlf_pgm, sizeof crlf_pgm - 1);
+    CHECK(read(sizeof crlf_pgm - 1, &w, &h, msg) == 0 && pic[0] == 0xFF808080u);
+    const char *cr_pgm = "P5\n1 1\n255\r\x0a";
+    memcpy(buf, cr_pgm, strlen(cr_pgm));
+    CHECK(read(strlen(cr_pgm), &w, &h, msg) == 0 && pic[0] == 0xFF0A0A0Au);
     memcpy(buf, "P6\n1 1\n0\n", 9);
     CHECK(read(12, &w, &h, msg) == -1 && strstr(msg, "bad header"));
     memcpy(buf, "P6 1 1 255", 10);

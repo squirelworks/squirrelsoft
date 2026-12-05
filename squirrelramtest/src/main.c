@@ -89,42 +89,48 @@ int main(int argc, char **argv)
     const char *iface = default_iface();
     const char *spd_cdc = NULL;
     const char *live_ep = NULL;
+    const char *report = "build/ramtest-report.txt";
     if (argc < 2) {
-        fprintf(stderr,
-                "usage: %s show|selftest|demo [--iface FILE] [--spd-cdc PATH] "
-                "[--live-march ENDPOINT] [--report FILE]\n",
-                argv[0]);
+        fprintf(stderr, "usage: %s show [--iface FILE] [--spd-cdc PATH]\n"
+                        "       %s selftest [--iface FILE] [--spd-cdc PATH] "
+                        "[--live-march ENDPOINT] [--report FILE]\n"
+                        "       %s demo\n", argv[0], argv[0], argv[0]);
         return 2;
     }
-    if (strcmp(argv[1], "show") == 0) {
+    int show = strcmp(argv[1], "show") == 0;
+    int selftest = strcmp(argv[1], "selftest") == 0;
+    if (show || selftest) {
         int i;
         for (i = 2; i < argc; i++) {
-            if (strcmp(argv[i], "--iface") == 0 && i + 1 < argc)
-                iface = argv[++i];
-            else if (strcmp(argv[i], "--spd-cdc") == 0 && i + 1 < argc)
-                spd_cdc = argv[++i];
-        }
-        return cmd_show(iface, spd_cdc);
-    }
-    if (strcmp(argv[1], "selftest") == 0) {
-        const char *report = NULL;
-        int i;
-        for (i = 2; i < argc; i++) {
-            if (strcmp(argv[i], "--iface") == 0 && i + 1 < argc) {
-                iface = argv[++i];
-            } else if (strcmp(argv[i], "--spd-cdc") == 0 && i + 1 < argc) {
-                spd_cdc = argv[++i];
-            } else if (strcmp(argv[i], "--live-march") == 0 && i + 1 < argc) {
-                live_ep = argv[++i];
-            } else if (strcmp(argv[i], "--report") == 0 && i + 1 < argc) {
-                report = argv[++i];
+            const char *option = argv[i];
+            const char **value;
+            if (strcmp(option, "--iface") == 0) {
+                value = &iface;
+            } else if (strcmp(option, "--spd-cdc") == 0) {
+                value = &spd_cdc;
+            } else if (selftest && strcmp(option, "--live-march") == 0) {
+                value = &live_ep;
+            } else if (selftest && strcmp(option, "--report") == 0) {
+                value = &report;
+            } else {
+                fprintf(stderr, "%s: unexpected argument %s\n", argv[1], option);
+                return 2;
             }
+            if (i + 1 == argc || !argv[i + 1][0] || strncmp(argv[i + 1], "--", 2) == 0) {
+                fprintf(stderr, "%s: %s requires a value\n", argv[1], option);
+                return 2;
+            }
+            *value = argv[++i];
         }
-        if (!report)
-            report = "build/ramtest-report.txt";
+        if (show)
+            return cmd_show(iface, spd_cdc);
         return cmd_selftest(iface, report, spd_cdc, live_ep);
     }
     if (strcmp(argv[1], "demo") == 0) {
+        if (argc != 2) {
+            fprintf(stderr, "demo: unexpected argument %s\n", argv[2]);
+            return 2;
+        }
         if (cmd_show(iface, spd_cdc) != 0)
             return 1;
         return cmd_selftest(iface, "build/demo-ramtest-report.txt", spd_cdc,

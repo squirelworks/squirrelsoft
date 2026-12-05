@@ -26,6 +26,16 @@ set +e
 # Making codes: PNG, SVG, PGM and the terminal, each read back
 "$q" --encode "https://squirrel.works/" --out "$b/made.png" 2>/dev/null
 [ "$("$q" "$b/made.png")" = "https://squirrel.works/" ] || { echo "made.png: wrong text"; exit 1; }
+label=$(printf 'station\tname\nplatform')
+"$q" --encode "$label" --out "$b/display-text.png" 2>/dev/null
+[ "$("$q" "$b/display-text.png")" = 'station\tname\nplatform' ] || { echo "wrong display text"; exit 1; }
+"$q" --raw "$b/display-text.png" > "$b/display-raw.txt"
+printf '%s\n' "$label" > "$b/display-expected.txt"
+cmp "$b/display-raw.txt" "$b/display-expected.txt"
+"$q" --json "$b/display-text.png" | grep -Fq '"text":"station\tname\nplatform"'
+wifi=$(printf 'WIFI:T:nopass;S:North\nPlatform;;')
+"$q" --encode "$wifi" --out "$b/display-field.png" 2>/dev/null
+"$q" --details "$b/display-field.png" | grep -Fxq '  Network: North\nPlatform'
 # the PNG is valid for an independent reader too (zlib + CRCs checked by Python)
 python3 -I - "$b/made.png" <<'PY'
 import struct, sys, zlib
