@@ -35,7 +35,8 @@ permissions:
 
 concurrency:
   group: release-${{ github.event.inputs.app || github.ref }}
-  cancel-in-progress: false
+  # Supersede stale packaging dry-runs on this PR. Leave manual releases running.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   meta:

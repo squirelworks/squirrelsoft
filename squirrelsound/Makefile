@@ -132,6 +132,19 @@ test: $(BUILD)/test_sqdsp $(BUILD)/test_live $(BUILD)/test_live_gui $(BUILD)/squ
 	$(BUILD)/test_sqdsp
 	$(BUILD)/test_live
 	$(BUILD)/test_live_gui $(BUILD)/live_gui.ppm
+	@if [ "$$(uname -s)" = Linux ] && [ -c /dev/full ]; then \
+		set -e; \
+		if $(BUILD)/squirrelsound live --source demo --headless --frames 1 --record /dev/full \
+			>$(BUILD)/record-failure.out 2>$(BUILD)/record-failure.err; then \
+			echo "headless WAV write failure reported as success"; exit 1; \
+		fi; \
+		grep -q '^error writing /dev/full$$' $(BUILD)/record-failure.err; \
+		if $(BUILD)/squirrelsound live --source demo --gui-snapshot $(BUILD)/record-failure.ppm \
+			--frames 1 --record /dev/full >$(BUILD)/record-failure.out 2>$(BUILD)/record-failure.err; then \
+			echo "snapshot WAV write failure reported as success"; exit 1; \
+		fi; \
+		grep -q '^error writing /dev/full$$' $(BUILD)/record-failure.err; \
+	fi
 	sh tests/test_capture.sh $(BUILD)
 	@tmp=/tmp/sqsound_a440.wav; svg=/tmp/sqsound_a440.svg; \
 	$(BUILD)/squirrelsound synth $$tmp --freq 440 --seconds 1.2 --harmonics 3 --rate 44100 && \

@@ -80,6 +80,9 @@ make test-desktop                                    # C unit tests, parity with
 ```
 
 CSV columns: `index,brand,system_code,card_balance_yen,date,time,kind,fare_yen,balance_yen,enter_station,exit_station,enter_code,exit_code,process_label`.
+Station names that could be interpreted as spreadsheet formulas are exported
+with a leading apostrophe. CSV readers that preserve all text will see that
+apostrophe in the field value.
 IDm/PMm are omitted unless you pass `--include-idm`. Do not commit real card dumps or exports that contain a real IDm.
 
 

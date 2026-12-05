@@ -48,7 +48,8 @@ void calc_fit_text(const CalcFit *f, char *out, size_t cap);
  * over 1 + log2(n) bins (Sturges), from a multiple of it at or below the
  * minimum, written back
  * to *start and *width. Returns the bins used (up to cap, more values are
- * left out), or -1 for no values, a value not finite or cap < 1. */
+ * left out), or -1 for no values, a value not finite, cap < 1, or an
+ * automatic grid that cannot be represented. */
 int calc_histogram(const double *v, int n, double *start, double *width, int *counts, int cap);
 
 /* ---- distributions ---- */

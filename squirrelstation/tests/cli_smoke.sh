@@ -49,11 +49,19 @@ expect "format=sqdgn" "$S" probe "$f"
 "$S" list "$T/a.sqdgnb" >"$T/l2"
 cmp -s "$T/l1" "$T/l2" || fail "text and binary list differently"
 
-# a reference, moved and scaled, is snapped to
+# A local fixture stands in for the saved reference. Both formats keep it
+# unloaded by default and can load it when explicitly requested.
 expect "" "$S" new "$T/r.sqdgn"
 expect "line id=" "$S" line "$T/r.sqdgn" 0,0 1,0
 expect "reference 0" "$S" attach "$f" "$T/r.sqdgn" 200,0,0 2
-expect "snap=endpoint .* ref=0 .*-> 202.000000,0.000000" "$S" snap "$f" 202.1,0 0.5
+expect "converted" "$S" convert "$f" "$T/with-ref.sqdgnb"
+for design in "$f" "$T/with-ref.sqdgnb"; do
+    expect "snap=none" "$S" snap "$design" 202.1,0 0.5
+    expect "snap=endpoint .* ref=0 .*-> 202.000000,0.000000" "$S" snap "$design" 202.1,0 0.5 --load-refs
+done
+expect "references were not opened" "$S" gui "$f" --snapshot "$T/hidden-ref.ppm"
+expect "wrote" "$S" gui "$f" --snapshot "$T/loaded-ref.ppm" --load-refs
+if cmp -s "$T/hidden-ref.ppm" "$T/loaded-ref.ppm"; then fail "reference opt-in did not affect the view"; fi
 
 # a cell member is drawn only where the cell is placed
 expect "snap=none" "$S" snap "$f" 10,0.1 0.2

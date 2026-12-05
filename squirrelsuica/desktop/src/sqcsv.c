@@ -25,9 +25,9 @@ static const char *station_name(const SqfStation *stations, size_t n, const SqfH
 }
 
 /* RFC 4180-ish: quote when needed; double internal quotes. */
-static int csv_field(FILE *f, const char *s) {
+static int csv_field_prefixed(FILE *f, const char *s, int text_prefix) {
     if (!s) s = "";
-    int need = 0;
+    int need = text_prefix;
     for (const unsigned char *p = (const unsigned char *)s; *p; p++) {
         if (*p == '"' || *p == ',' || *p == '\n' || *p == '\r') {
             need = 1;
@@ -36,6 +36,7 @@ static int csv_field(FILE *f, const char *s) {
     }
     if (!need) return fputs(s, f) >= 0 ? 0 : -1;
     if (fputc('"', f) == EOF) return -1;
+    if (text_prefix && fputc('\'', f) == EOF) return -1;
     for (const unsigned char *p = (const unsigned char *)s; *p; p++) {
         if (*p == '"') {
             if (fputs("\"\"", f) < 0) return -1;
@@ -44,6 +45,54 @@ static int csv_field(FILE *f, const char *s) {
         }
     }
     return fputc('"', f) == EOF ? -1 : 0;
+}
+
+static int csv_field(FILE *f, const char *s) { return csv_field_prefixed(f, s, 0); }
+
+/* The Android exporter skips leading whitespace, controls and Unicode format
+ * characters when finding the first significant character. These are the
+ * corresponding BMP ranges for UTF-8 station labels. */
+static size_t station_ignorable(const unsigned char *p) {
+    unsigned cp = p[0];
+    if (cp && cp <= 0x20) return 1;
+    if (cp == 0x7f) return 1;
+    if (cp < 0xc2 || cp > 0xef || (p[1] & 0xc0) != 0x80) return 0;
+    size_t n = cp < 0xe0 ? 2 : 3;
+    if (n == 2) {
+        cp = ((cp & 0x1f) << 6) | (p[1] & 0x3f);
+    } else {
+        if ((p[2] & 0xc0) != 0x80) return 0;
+        cp = ((cp & 0x0f) << 12) | ((p[1] & 0x3f) << 6) | (p[2] & 0x3f);
+        if (cp < 0x800) return 0;
+    }
+    if ((cp >= 0x80 && cp <= 0xa0) || cp == 0xad ||
+        (cp >= 0x600 && cp <= 0x605) || cp == 0x61c || cp == 0x6dd ||
+        cp == 0x70f || cp == 0x890 || cp == 0x891 || cp == 0x8e2 ||
+        cp == 0x1680 || cp == 0x180e ||
+        (cp >= 0x2000 && cp <= 0x200f) || (cp >= 0x2028 && cp <= 0x202f) ||
+        cp == 0x205f || (cp >= 0x2060 && cp <= 0x2064) ||
+        (cp >= 0x2066 && cp <= 0x206f) || cp == 0x3000 || cp == 0xfeff ||
+        (cp >= 0xfff9 && cp <= 0xfffb))
+        return n;
+    return 0;
+}
+
+/* Quote and explicitly mark custom station text that spreadsheets may evaluate. */
+static int csv_station(FILE *f, const char *name, const char *code) {
+    if (!name) return csv_field(f, code);
+    const unsigned char *p = (const unsigned char *)name;
+    size_t n;
+    int leading_separator = 0;
+    while ((n = station_ignorable(p)) != 0) {
+        if (*p == '\t' || *p == '\r' || *p == '\n')
+            leading_separator = 1;
+        p += n;
+    }
+    /* Some spreadsheet locales treat full-width punctuation equivalently. */
+    int full_width = strncmp((const char *)p, "\xef\xbc", 2) == 0 &&
+                     memchr("\x8b\x8d\x9d\xa0", p[2], 4) != NULL;
+    int text_prefix = leading_separator || full_width || (*p && strchr("=+-@", *p) != NULL);
+    return csv_field_prefixed(f, name, text_prefix);
 }
 
 static int csv_sep(FILE *f) { return fputc(',', f) == EOF ? -1 : 0; }
@@ -91,8 +140,8 @@ static int emit_row(FILE *f, const SqsCard *card, const SqfHistory *h, const Sqf
     if (csv_sep(f) || csv_field(f, h ? sqf_kind_name(h->kind) : "")) return -1;
     if (csv_sep(f) || csv_field(f, fare)) return -1;
     if (csv_sep(f) || csv_field(f, bal)) return -1;
-    if (csv_sep(f) || csv_field(f, ens ? ens : (enc[0] ? enc : ""))) return -1;
-    if (csv_sep(f) || csv_field(f, exs ? exs : (exc[0] ? exc : ""))) return -1;
+    if (csv_sep(f) || csv_station(f, ens, enc)) return -1;
+    if (csv_sep(f) || csv_station(f, exs, exc)) return -1;
     if (csv_sep(f) || csv_field(f, enc)) return -1;
     if (csv_sep(f) || csv_field(f, exc)) return -1;
     if (csv_sep(f) || csv_field(f, label ? label : "")) return -1;

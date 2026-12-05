@@ -6,6 +6,8 @@ Usage: python3 -I tests/test_desktop.py BUILD/squirrelsuica   (from squirrelsuic
 """
 import importlib.util
 import json
+import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -143,6 +145,45 @@ demo = json.loads((FIX / "demo-suica.json").read_text(encoding="utf-8"))
 hist = blocks_of(demo, "0x0003", "0x090f")
 compare("demo suica", demo, "suica_family",
         fp.suica_balance(hist[0], blocks_of(demo, "0x0003", "0x008b")[0]), fp.parse_history_blocks(hist))
+
+# Replay synthetic data from the two installed package layouts, without --stations.
+def station_pairs(result):
+    if result.returncode:
+        return []
+    return [(row["enter_station"], row["exit_station"])
+            for row in json.loads(result.stdout)["history"]]
+
+
+known_stations = station_pairs(run(demo, "--json"))
+check(known_stations and any(enter and exit for enter, exit in known_stations),
+      "package fixture includes a route with station names")
+source = Path(EXE).resolve()
+if sys.platform == "win32" and not source.is_file():
+    source = source.with_suffix(".exe")
+with tempfile.TemporaryDirectory() as tmp:
+    root = Path(tmp)
+    env = os.environ.copy()
+    env.pop("SQUIRRELSUICA_STATIONS", None)
+    args = ["--dump", str(FIX / "demo-suica.json"), "--json"]
+    for binary_dir, data_dir in (
+        ("SquirrelSuica.app/Contents/MacOS", "SquirrelSuica.app/Contents/Resources/data"),
+        ("usr/bin", "usr/share/doc/squirrelsuica/data"),
+    ):
+        installed = root / binary_dir / source.name
+        stations = root / data_dir / "StationCode.csv"
+        installed.parent.mkdir(parents=True)
+        stations.parent.mkdir(parents=True)
+        shutil.copy2(source, installed)
+        shutil.copy2(STATIONS, stations)
+        p = subprocess.run([str(installed), *args], capture_output=True, cwd=root, env=env)
+        check(p.returncode == 0 and station_pairs(p) == known_stations,
+              f"{data_dir}: default station lookup")
+    if sys.platform.startswith("linux"):
+        env["PATH"] = os.pathsep.join([str(installed.parent), env.get("PATH", "")])
+        p = subprocess.run([installed.name, *args], capture_output=True, cwd=root, env=env)
+        check(p.returncode == 0 and station_pairs(p) == known_stations,
+              "Debian package finds station data when launched through PATH")
+
 demo = json.loads((FIX / "demo-nanaco.json").read_text(encoding="utf-8"))
 compare("demo nanaco", demo, "nanaco", fp.nanaco_balance(blocks_of(demo, "0xfe00", "0x5597")[0]),
         fp.parse_nanaco_history_blocks(blocks_of(demo, "0xfe00", "0x564f")))
@@ -174,7 +215,6 @@ check(subprocess.run([EXE, "--wait", "x"], capture_output=True).returncode == 2,
 # GUI smoke: auto-quit after a short window. Uses the demo dump (made-up data).
 # Prefer a real/Xvfb display when present; otherwise SDL's dummy video driver.
 # nosdl stub builds print text and still exit 0.
-import os
 gui_env = os.environ.copy()
 if not gui_env.get("DISPLAY") and not gui_env.get("WAYLAND_DISPLAY"):
     gui_env["SDL_VIDEODRIVER"] = "dummy"
@@ -218,6 +258,16 @@ csvf = subprocess.run(
 check(csvf.returncode == 0 and Path(path).read_text(encoding="utf-8").startswith("index,"),
       f"--csv-file exit {csvf.returncode} {err_text(csvf)}")
 Path(path).unlink()
+
+if sys.platform.startswith("linux") and Path("/dev/full").is_char_device():
+    args = ["--dump", str(FIX / "demo-suica.json"), "--stations", STATIONS]
+    bad_file = subprocess.run([EXE, "--csv-file", "/dev/full", *args], capture_output=True)
+    check(bad_file.returncode == 2 and "CSV write failed" in err_text(bad_file),
+          "buffered CSV file write failure must return an error")
+    with open("/dev/full", "wb") as full:
+        bad_stdout = subprocess.run([EXE, "--csv", *args], stdout=full, stderr=subprocess.PIPE)
+    check(bad_stdout.returncode == 2 and "CSV write failed" in err_text(bad_stdout),
+          "buffered CSV stdout write failure must return an error")
 
 print("squirrelsuica desktop:", "FAILED" if failures else "ok")
 sys.exit(1 if failures else 0)

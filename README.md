@@ -54,7 +54,9 @@ python3 squirrelsuica/suica_read.py --demo
 
 `.github/workflows/ci.yml` runs on every push to `main` and every pull request:
 
-- `make test` on Ubuntu, Windows and macOS (S4), covering the C tools and Python smokes.
+- `make test` on Ubuntu and Windows, covering the C tools and Python smokes.
+  Routine CI records macOS desktop validation as unverified. For dedicated macOS validation,
+  select **Include macOS desktop tests** when running the **CI** workflow manually.
 - `./gradlew :app:assembleDebug :app:testDebugUnitTest` for each Android app, each in its own job.
 
 It builds debug only. It needs no signing secrets and never builds or uploads release bundles (`.aab`).

@@ -300,9 +300,9 @@ static void finish(Imp *im, Obj *o) {
                 if (d->levels[i].id == id) {
                     int c = o->color < 0 ? -o->color : o->color;
                     if (c >= 1 && c <= 7) d->levels[i].color = BASIC[c];
-                    /* a negative colour means off; a frozen layer is written off too */
+                    /* The off state (colour sign) is independent of freezing. */
                     d->levels[i].frozen = (o->flags & 1) != 0;
-                    d->levels[i].visible = o->color >= 0 || d->levels[i].frozen;
+                    d->levels[i].visible = o->color >= 0;
                 }
         }
         return;
@@ -391,19 +391,27 @@ static void finish(Imp *im, Obj *o) {
         im->npv = im->nfc = im->over = 0;
         snprintf(im->poly_layer, sizeof im->poly_layer, "%s", o->layer);
     } else if (eqi(o->type, "3DFACE")) {
-        if (!im->face_run) {
-            im->face_run = 1;
-            im->npv = im->nfc = im->over = 0;
-            snprintf(im->poly_layer, sizeof im->poly_layer, "%s", o->layer);
+        for (int attempt = 0; attempt < 2; attempt++) {
+            if (!im->face_run) {
+                im->face_run = 1;
+                im->npv = im->nfc = im->over = 0;
+                snprintf(im->poly_layer, sizeof im->poly_layer, "%s", o->layer);
+            }
+            if (im->nfc < OBJ_FACES) {
+                int f[4], j;
+                for (j = 0; j < 4; j++) {
+                    f[j] = vertex(im, o->p[j], 1);
+                    if (f[j] < 0) break;
+                }
+                if (j == 4) {
+                    memcpy(im->fc[im->nfc++], f, sizeof f);
+                    return;
+                }
+            }
+            /* Flush the full run and retry this face on an empty buffer. */
+            end_poly(im);
         }
-        int f[4];
-        for (int j = 0; j < 4; j++) f[j] = vertex(im, o->p[j], 1);
-        if (f[0] < 0 || f[1] < 0 || f[2] < 0 || f[3] < 0 || im->nfc >= OBJ_FACES) {
-            end_poly(im); /* full: what is gathered goes out, this face is lost */
-            st->skipped++;
-            return;
-        }
-        memcpy(im->fc[im->nfc++], f, sizeof f);
+        st->skipped++;
     } else if (eqi(o->type, "INSERT")) {
         char nm[SQS_MAX_NAME];
         cell_name(nm, o->name);
@@ -599,7 +607,7 @@ int sqs_export_dxf(const SqsDesign *d, const char *path) {
         const SqsLevel *lv = &d->levels[i];
         int c = aci(lv->color);
         fprintf(f, "0\nLAYER\n2\n%s\n70\n%d\n62\n%d\n6\nCONTINUOUS\n", lv->name, lv->frozen ? 1 : 0,
-                lv->visible && !lv->frozen ? c : -c);
+                lv->visible ? c : -c);
     }
     fprintf(f, "0\nENDTAB\n0\nENDSEC\n");
 

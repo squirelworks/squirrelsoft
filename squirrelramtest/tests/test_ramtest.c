@@ -17,6 +17,35 @@ static void expect(int cond, const char *msg)
     }
 }
 
+static void fixture_spd_validation(void)
+{
+    RmIface m;
+    char err[RM_MSG_LEN];
+    const char header[] = "ISM-MEM memory interface 1\nspd: ";
+    char full[sizeof(header) + 3 * (RM_SPD_MAX + 1)];
+    memcpy(full, header, sizeof(header) - 1);
+    char *next = full + sizeof(header) - 1;
+    for (int i = 0; i < RM_SPD_MAX; i++, next += 3)
+        memcpy(next, "00 ", 3);
+    *next = 0;
+    expect(rm_iface_parse(&m, full, err, sizeof(err)) == 0 &&
+               m.spd_len == RM_SPD_MAX && rm_spd_checksum_ok(&m),
+           "complete maximum-size SPD without explicit byte count");
+    memcpy(next, "00", 3);
+    expect(rm_iface_parse(&m, full, err, sizeof(err)) != 0, "SPD above byte capacity");
+    expect(rm_iface_parse(&m, "ISM-MEM memory interface 1\nspd: 100 00\n",
+                          err, sizeof(err)) != 0, "SPD byte above ff");
+    expect(rm_iface_parse(&m, "ISM-MEM memory interface 1\nspd: 00+00\n",
+                          err, sizeof(err)) != 0, "SPD entries require spacing");
+    expect(rm_iface_parse(&m, "ISM-MEM memory interface 1\nspd_bytes: 3\nspd: 00 00\n",
+                          err, sizeof(err)) != 0, "mismatched SPD declaration before data");
+    expect(rm_iface_parse(&m, "ISM-MEM memory interface 1\nspd: 00 00\nspd_bytes: 3\n",
+                          err, sizeof(err)) != 0, "mismatched SPD declaration after data");
+    expect(rm_iface_parse(&m, "ISM-MEM memory interface 1\nspd: aa aa\nspd_bytes: 2\n",
+                          err, sizeof(err)) == 0 && m.spd_len == 2 && rm_spd_checksum_ok(&m),
+           "matching SPD declaration after data");
+}
+
 int main(void)
 {
     RmIface m;
@@ -31,6 +60,7 @@ int main(void)
     /* build/ is created by the Makefile before this test runs (Windows
      * mkdir takes one arg only; do not call POSIX mkdir(path, mode)). */
 
+    fixture_spd_validation();
     expect(rm_iface_load(iface, &m, err, (int)sizeof(err)) == 0, "load iface");
     expect(strcmp(m.part, "LY68L6400SLIT") == 0, "part");
     expect(m.spd_i2c_addr == 0x50, "spd addr");
